@@ -16,6 +16,13 @@
  * ente: nome do ente no Firestore (pasep/{ente}/exercicios/{ano}). Mantenha o mesmo em todos os computadores.
  */
 window.PASEP_NUVEM = {
-  firebaseConfig: null,
+  firebaseConfig: {
+    apiKey: 'AIzaSyAFNO9w0uSR0kORkGVxI6a0Ud9mzUgRgEc',
+    authDomain: 'pasep-corumba.firebaseapp.com',
+    projectId: 'pasep-corumba',
+    storageBucket: 'pasep-corumba.firebasestorage.app',
+    messagingSenderId: '254456805664',
+    appId: '1:254456805664:web:8e5aea42bf922b1234bf45'
+  },
   ente: 'corumba'
 };
