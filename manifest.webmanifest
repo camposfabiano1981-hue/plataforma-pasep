@@ -1,0 +1,26 @@
+{
+  "name": "Plataforma PASEP",
+  "short_name": "PASEP",
+  "description": "Apuração mensal da contribuição para o PASEP (Lei 9.715/1998): lê os PDFs do DAF, do Comparativo da Receita e do IPI-Exportação, apura e emite os relatórios.",
+  "id": "./",
+  "start_url": "./#painel",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "background_color": "#e7e4df",
+  "theme_color": "#141311",
+  "categories": ["finance", "productivity", "business"],
+  "icons": [
+    { "src": "icones/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icones/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icones/icone-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icones/icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Apuração mensal", "url": "./#apuracao", "icons": [{ "src": "icones/icone-192.png", "sizes": "192x192" }] },
+    { "name": "Importar PDF", "url": "./#importar", "icons": [{ "src": "icones/icone-192.png", "sizes": "192x192" }] },
+    { "name": "Relatórios", "url": "./#relatorios", "icons": [{ "src": "icones/icone-192.png", "sizes": "192x192" }] }
+  ]
+}

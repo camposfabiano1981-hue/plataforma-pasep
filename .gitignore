@@ -1,0 +1,16 @@
+# versão em arquivo único (gerada por: node tools/build.mjs)
+dist/
+
+# dados e relatórios do município: nunca no repositório público
+exemplos/
+*.pdf
+*.xlsx
+*.xls
+*.json
+!manifest.webmanifest
+*_backup*
+
+# sistema
+.DS_Store
+Thumbs.db
+node_modules/

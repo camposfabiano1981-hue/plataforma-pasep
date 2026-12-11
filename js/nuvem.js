@@ -1,0 +1,276 @@
+/*
+ * Plataforma PASEP — conexão com o Firebase (Google).
+ *
+ * Login com a conta Google e dados no Cloud Firestore, atualizados em tempo real entre os computadores e guardados
+ * no aparelho quando estiver sem internet (cache persistente do Firestore). Um documento por exercício:
+ *   pasep/{ente}/exercicios/{ano} = { ano, json, salvoEm, salvoPor }
+ * Quem pode ler e gravar é definido pelas regras do Firestore (lista de e-mails), geradas na tela de regras.
+ *
+ * Expõe window.PasepNuvem, usado pelo index.html: iniciar(), ouvir(), gravar(), anos(), info(), sair(),
+ * mostrarRegras(), trocarConfig(), usarNuvem() e regras(). Antes de liberar a plataforma, mostra em #porta a
+ * configuração, o login e as regras, se faltarem. Quem preferir pode usar a plataforma só no navegador.
+ */
+(function () {
+  'use strict';
+
+  const VERSAO_SDK = '12.19.0';
+  const BASE_SDK = 'https://www.gstatic.com/firebasejs/' + VERSAO_SDK + '/';
+  const CHAVE_CFG = 'pasep:firebase';
+  const CHAVE_EMAILS = 'pasep:emails';
+  const CHAVE_MODO = 'pasep:modo';
+  const CAMPOS = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId'];
+  const CONF_SITE = window.PASEP_NUVEM || {};
+  const ENTE = /^[\w-]{1,60}$/.test(CONF_SITE.ente || '') ? CONF_SITE.ente : 'principal';
+
+  let fb = null;        // {m: módulos do SDK, app, auth, fs, cfg}
+  let usuario = null;
+  let promessa = null;
+
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ler = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+  const gravarLocal = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* sem armazenamento */ } };
+  const MARCA = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#141311"/><path d="M12 50.5h40" stroke="#e7e4df" stroke-opacity=".4" stroke-width="1.5"/><rect x="14" y="34" width="9" height="16" fill="#a39b92"/><rect x="14" y="27" width="9" height="7" fill="#e2553b"/><rect x="27.5" y="28" width="9" height="22" fill="#a39b92"/><rect x="27.5" y="19" width="9" height="9" fill="#e2553b"/><rect x="41" y="22" width="9" height="28" fill="#a39b92"/><rect x="41" y="11" width="9" height="11" fill="#e2553b"/></svg>';
+  const G = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+
+  /* ------------------------------------------------------------ configuração do projeto */
+
+  /** firebaseConfig em uso: o colado neste aparelho ou o publicado em js/nuvem-config.js. */
+  function config() {
+    const local = ler(CHAVE_CFG, null);
+    if (local && local.apiKey && local.projectId) return local;
+    const site = CONF_SITE.firebaseConfig;
+    return site && site.apiKey && site.projectId ? site : null;
+  }
+  function origemConfig() {
+    const local = ler(CHAVE_CFG, null);
+    if (local && local.apiKey) return 'aparelho';
+    return CONF_SITE.firebaseConfig && CONF_SITE.firebaseConfig.apiKey ? 'site' : null;
+  }
+  /** Lê o objeto firebaseConfig colado do console (JSON ou o trecho em JavaScript). */
+  function lerConfig(texto) {
+    const cfg = {};
+    String(texto || '').replace(/["']?(\w+)["']?\s*:\s*["']([^"']+)["']/g, (t, k, v) => { if (CAMPOS.includes(k)) cfg[k] = v.trim(); return t; });
+    if (!cfg.apiKey || !cfg.authDomain || !cfg.projectId || !cfg.appId) throw new Error('Configuração incompleta: copie o objeto firebaseConfig inteiro (apiKey, authDomain, projectId e appId).');
+    return cfg;
+  }
+
+  /** Regras de segurança: só os e-mails liberados, com login Google verificado, leem e gravam as apurações. */
+  function regras(emails) {
+    const lista = emails.map((e) => "'" + String(e).trim().toLowerCase().replace(/['"\\\s]/g, '') + "'").join(', ');
+    return "rules_version = '2';\n" +
+      'service cloud.firestore {\n' +
+      '  match /databases/{database}/documents {\n' +
+      '    // Plataforma PASEP: só estes e-mails (login Google verificado) leem e gravam as apurações.\n' +
+      '    match /pasep/{ente}/{documento=**} {\n' +
+      '      allow read, write: if request.auth != null\n' +
+      '        && request.auth.token.email_verified == true\n' +
+      '        && request.auth.token.email.lower() in [' + lista + '];\n' +
+      '    }\n' +
+      '  }\n' +
+      '}\n';
+  }
+
+  /* ------------------------------------------------------------ telas de acesso */
+
+  function porta(html) {
+    const p = $('#porta'); if (!p) return;
+    p.innerHTML = `<div class="porta-in"><div class="porta-marca">${MARCA}<div><b>Plataforma PASEP</b><span>Apuração da contribuição para o PASEP · Lei 9.715/1998</span></div></div>${html}</div>`;
+    p.hidden = false; document.documentElement.classList.add('locked'); p.scrollTop = 0;
+  }
+  function fecharPorta() { const p = $('#porta'); if (!p) return; p.hidden = true; p.innerHTML = ''; document.documentElement.classList.remove('locked'); }
+  function erroTexto(e) {
+    const c = String((e && e.code) || '');
+    const T = {
+      'auth/popup-closed-by-user': 'A janela do Google foi fechada antes de concluir o login.',
+      'auth/cancelled-popup-request': 'O login foi cancelado. Tente de novo.',
+      'auth/unauthorized-domain': `Este endereço (${location.hostname}) não está autorizado no Firebase. Em Authentication › Configurações › Domínios autorizados, adicione-o.`,
+      'auth/operation-not-allowed': 'O login com Google não está ativado. Em Authentication › Método de login, ative o Google.',
+      'auth/network-request-failed': 'Sem internet para entrar. Verifique a conexão.',
+      'auth/invalid-api-key': 'A chave da API do firebaseConfig está errada. Cole a configuração de novo.',
+      'auth/api-key-not-valid.-please-pass-a-valid-api-key.': 'A chave da API do firebaseConfig está errada. Cole a configuração de novo.',
+    };
+    return T[c] || (e && e.message) || 'Algo deu errado.';
+  }
+
+  /** Espera o usuário escolher usar a plataforma só neste navegador. */
+  let escolherLocal = null;
+  function botaoLocal() { return '<button type="button" id="nv-local">Usar só neste navegador</button>'; }
+  function ligarLocal() {
+    const b = $('#nv-local'); if (!b) return;
+    b.onclick = () => { gravarLocal(CHAVE_MODO, 'local'); fecharPorta(); if (escolherLocal) escolherLocal({ modo: 'local' }); else location.reload(); };
+  }
+
+  function telaConfig(trocando) {
+    const atual = config();
+    porta(`<section class="sheet">
+      <h1>Conectar ao Firebase</h1>
+      <p class="note">As apurações ficam no Cloud Firestore de um projeto Firebase só do PASEP (plano gratuito). Faça isto uma vez; depois, qualquer computador entra com a conta Google liberada.</p>
+      <ol>
+        <li>Abra <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">console.firebase.google.com</a> e crie um projeto (por exemplo, <code>pasep-corumba</code>). O Google Analytics pode ficar desligado.</li>
+        <li><b>Authentication</b>: toque em <b>Vamos começar</b>, abra <b>Método de login</b> e ative o <b>Google</b>.</li>
+        <li>Ainda em Authentication, <b>Configurações › Domínios autorizados</b>: adicione <code>${esc(location.hostname || 'o endereço da plataforma')}</code>.</li>
+        <li><b>Firestore Database</b>: crie o banco (edição Standard, local <code>southamerica-east1</code> São Paulo, modo de produção).</li>
+        <li><b>Configurações do projeto › Geral › Seus aplicativos</b>: toque em <code>&lt;/&gt;</code> (Web), dê um apelido, toque em <b>Registrar app</b> e copie o objeto <code>firebaseConfig</code>.</li>
+        <li>Cole abaixo e toque em <b>Salvar e continuar</b>. Para valer em todos os computadores sem colar de novo, publique-o em <code>js/nuvem-config.js</code> no GitHub.</li>
+      </ol>
+      <label for="nv-cfg">firebaseConfig</label>
+      <textarea id="nv-cfg" rows="9" spellcheck="false" placeholder="const firebaseConfig = {&#10;  apiKey: &quot;...&quot;,&#10;  authDomain: &quot;...&quot;,&#10;  projectId: &quot;...&quot;,&#10;  ...&#10;};">${atual && trocando ? esc(JSON.stringify(atual, null, 2)) : ''}</textarea>
+      <p class="err" id="nv-err" role="alert"></p>
+      <div class="acts"><button type="button" class="pri" id="nv-salvar">Salvar e continuar</button>${trocando ? '<button type="button" id="nv-voltar">Voltar à plataforma</button>' : botaoLocal()}${trocando && origemConfig() === 'aparelho' ? '<button type="button" class="danger" id="nv-limpar">Apagar deste aparelho</button>' : ''}</div>
+      ${trocando ? '' : '<p class="note">“Usar só neste navegador” guarda os dados apenas neste computador, como na versão em arquivo único. Dá para conectar depois em Parâmetros › Nuvem.</p>'}
+    </section>`);
+    $('#nv-salvar').onclick = () => {
+      try { const cfg = lerConfig($('#nv-cfg').value); gravarLocal(CHAVE_CFG, cfg); gravarLocal(CHAVE_MODO, null); location.reload(); }
+      catch (e) { $('#nv-err').textContent = e.message; }
+    };
+    if ($('#nv-voltar')) $('#nv-voltar').onclick = fecharPorta;
+    if ($('#nv-limpar')) $('#nv-limpar').onclick = () => { gravarLocal(CHAVE_CFG, null); location.reload(); };
+    ligarLocal();
+  }
+
+  function telaLogin(msg) {
+    porta(`<section class="sheet">
+      <h1>Entrar</h1>
+      <p class="note">Use a sua conta Google. Só os e-mails liberados nas regras de acesso do Firestore veem e alteram as apurações.</p>
+      <div><button type="button" class="g-btn" id="nv-google">${G}Entrar com Google</button></div>
+      <p class="err" id="nv-err" role="alert">${esc(msg || '')}</p>
+      <p class="note">Projeto Firebase: <code>${esc(fb ? fb.cfg.projectId : '')}</code> · <a href="#" id="nv-trocar">trocar configuração</a> · <a href="#" id="nv-sem">usar só neste navegador</a></p>
+    </section>`);
+    $('#nv-google').onclick = entrar;
+    $('#nv-trocar').onclick = (e) => { e.preventDefault(); telaConfig(true); };
+    $('#nv-sem').onclick = (e) => { e.preventDefault(); gravarLocal(CHAVE_MODO, 'local'); location.reload(); };
+  }
+
+  async function entrar() {
+    const prov = new fb.m.auth.GoogleAuthProvider();
+    prov.setCustomParameters({ prompt: 'select_account' });
+    const err = $('#nv-err'); if (err) err.textContent = '';
+    try { await fb.m.auth.signInWithPopup(fb.auth, prov); }
+    catch (e) {
+      const c = String(e && e.code);
+      if (/popup-blocked|operation-not-supported|web-storage-unsupported/.test(c)) { await fb.m.auth.signInWithRedirect(fb.auth, prov); return; }
+      if (err) err.textContent = erroTexto(e);
+    }
+  }
+
+  function telaRegras(voltavel) {
+    const meu = (usuario && usuario.email || '').toLowerCase();
+    const salvos = ler(CHAVE_EMAILS, []);
+    const lista = [meu, ...salvos.filter((e) => e !== meu)].filter(Boolean);
+    porta(`<section class="sheet">
+      <h1>Liberar o acesso no Firestore</h1>
+      <p class="note">${voltavel ? 'Regras para colar no console do Firebase. Para incluir ou tirar alguém, altere a lista de e-mails e publique as regras de novo.' : `O Firebase ainda não liberou o e-mail <b>${esc(meu)}</b>. Publique as regras abaixo uma vez; depois é só entrar.`}</p>
+      <label for="nv-emails">E-mails Google liberados (um por linha)</label>
+      <textarea id="nv-emails" rows="4" spellcheck="false" autocomplete="off" placeholder="contador@gmail.com&#10;assistente@gmail.com">${esc(lista.join('\n'))}</textarea>
+      <label for="nv-regras">Regras</label>
+      <textarea id="nv-regras" rows="13" readonly spellcheck="false"></textarea>
+      <ol>
+        <li>No <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">console do Firebase</a>, abra <b>Firestore Database</b> e a aba <b>Regras</b>.</li>
+        <li>Apague o conteúdo, cole as regras e toque em <b>Publicar</b>.</li>
+        <li>Volte aqui e toque em <b>Já publiquei</b>. As outras pessoas entram no mesmo endereço com a conta Google delas.</li>
+      </ol>
+      <p class="err" id="nv-err" role="alert"></p>
+      <div class="acts"><button type="button" class="pri" id="nv-copiar">Copiar regras</button>${voltavel ? '<button type="button" id="nv-voltar">Voltar à plataforma</button>' : '<button type="button" id="nv-de-novo">Já publiquei</button>'}<button type="button" id="nv-sair">Sair e trocar de conta</button></div>
+    </section>`);
+    const atualizar = () => {
+      const es = [...new Set($('#nv-emails').value.split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s'"]+@[^@\s'"]+\.[^@\s'"]+$/.test(x)))];
+      gravarLocal(CHAVE_EMAILS, es);
+      $('#nv-regras').value = regras(es.length ? es : ['seu-email@gmail.com']);
+    };
+    $('#nv-emails').oninput = atualizar; atualizar();
+    $('#nv-copiar').onclick = () => {
+      const t = $('#nv-regras'); const p = navigator.clipboard && navigator.clipboard.writeText(t.value);
+      const ok = () => { $('#nv-err').textContent = ''; $('#nv-copiar').textContent = 'Copiado'; };
+      if (p) p.then(ok, () => { t.select(); }); else t.select();
+    };
+    if ($('#nv-voltar')) $('#nv-voltar').onclick = fecharPorta;
+    if ($('#nv-de-novo')) $('#nv-de-novo').onclick = () => { const b = $('#nv-de-novo'); b.disabled = true; b.textContent = 'Verificando…'; window.dispatchEvent(new Event('pasep:verificar')); };
+    $('#nv-sair').onclick = sair;
+  }
+
+  function telaErro(titulo, texto) {
+    porta(`<section class="sheet"><h1>${esc(titulo)}</h1><p class="note">${esc(texto)}</p><div class="acts"><button type="button" class="pri" id="nv-recarregar">Tentar de novo</button><button type="button" id="nv-cfg">Configuração do Firebase</button>${botaoLocal()}</div></section>`);
+    $('#nv-recarregar').onclick = () => location.reload();
+    $('#nv-cfg').onclick = () => telaConfig(true);
+    ligarLocal();
+  }
+
+  /* ------------------------------------------------------------ banco: um documento por exercício */
+
+  function codigo(e) { return String((e && e.code) || 'unavailable').replace(/^firestore\//, '').replace(/-/g, '_'); }
+  function erroDb(e) { return { code: codigo(e), message: (e && e.message) || '' }; }
+  const refAno = (ano) => fb.m.fs.doc(fb.fs, 'pasep', ENTE, 'exercicios', String(ano));
+
+  /** Acompanha o exercício: cb({existe, json, salvoEm, salvoPor, pendente, doCache}) a cada mudança. Devolve a função que para. */
+  function ouvir(ano, cb, erro) {
+    return fb.m.fs.onSnapshot(refAno(ano), { includeMetadataChanges: true }, (s) => {
+      const existe = s.exists(); const d = existe ? s.data() : {};
+      const ts = d.salvoEm && typeof d.salvoEm.toDate === 'function' ? d.salvoEm.toDate() : null;
+      cb({ existe: existe && typeof d.json === 'string', json: d.json || '', salvoEm: ts, salvoPor: d.salvoPor || '', pendente: s.metadata.hasPendingWrites, doCache: s.metadata.fromCache });
+    }, (e) => { if (erro) erro(erroDb(e)); });
+  }
+  /** Grava o exercício; sem internet, fica na fila do Firestore e a promessa só termina quando o servidor confirmar. */
+  function gravar(ano, json) {
+    const fs = fb.m.fs;
+    return fs.setDoc(refAno(ano), { ano: Number(ano), json, salvoEm: fs.serverTimestamp(), salvoPor: (usuario && usuario.email) || '' })
+      .catch((e) => { throw erroDb(e); });
+  }
+  /** Exercícios já gravados na nuvem. */
+  async function anos() {
+    const fs = fb.m.fs;
+    const qs = await fs.getDocs(fs.collection(fb.fs, 'pasep', ENTE, 'exercicios'));
+    return qs.docs.map((d) => Number(d.id)).filter((n) => n > 1990 && n < 2200);
+  }
+
+  /* ------------------------------------------------------------ fluxo de entrada */
+
+  async function verificar() {
+    try { await fb.m.fs.getDoc(fb.m.fs.doc(fb.fs, 'pasep', ENTE)); return 'ok'; }
+    catch (e) { const c = codigo(e); return c === 'permission_denied' ? 'negado' : c === 'unavailable' ? 'offline' : 'erro:' + ((e && e.message) || c); }
+  }
+  async function preparar() {
+    if (ler(CHAVE_MODO, null) === 'local') return { modo: 'local' };
+    const cfg = config();
+    if (!cfg) { const r = new Promise((ok) => { escolherLocal = ok; }); telaConfig(false); return r; }
+    let m;
+    try { m = { app: await import(BASE_SDK + 'firebase-app.js'), auth: await import(BASE_SDK + 'firebase-auth.js'), fs: await import(BASE_SDK + 'firebase-firestore.js') }; }
+    catch (e) { const r = new Promise((ok) => { escolherLocal = ok; }); telaErro('Não foi possível carregar o Firebase', 'Verifique a internet. Na primeira abertura neste computador a plataforma precisa estar on-line.'); return r; }
+    const app = m.app.initializeApp(cfg);
+    const auth = m.auth.getAuth(app);
+    let fs;
+    try { fs = m.fs.initializeFirestore(app, { localCache: m.fs.persistentLocalCache({ tabManager: m.fs.persistentMultipleTabManager() }) }); }
+    catch (e) { fs = m.fs.getFirestore(app); }
+    fb = { m, app, auth, fs, cfg };
+    m.auth.getRedirectResult(auth).catch((e) => telaLogin(erroTexto(e)));
+    await new Promise((ok) => {
+      let antes = null;
+      m.auth.onAuthStateChanged(auth, (u) => {
+        if (antes && !u) { location.reload(); return; }
+        usuario = u; antes = u;
+        if (u) ok(); else telaLogin();
+      });
+    });
+    for (;;) {
+      const r = await verificar();
+      if (r === 'ok' || r === 'offline') break;
+      if (r === 'negado') { telaRegras(false); await new Promise((ok) => window.addEventListener('pasep:verificar', ok, { once: true })); continue; }
+      const p = new Promise((ok) => { escolherLocal = ok; });
+      telaErro('Não foi possível abrir o banco', r.replace(/^erro:/, ''));
+      return p;
+    }
+    fecharPorta();
+    return { modo: 'nuvem', email: usuario.email || '', projeto: cfg.projectId };
+  }
+
+  async function sair() { try { if (fb) await fb.m.auth.signOut(fb.auth); } finally { location.reload(); } }
+
+  window.PasepNuvem = {
+    iniciar: () => (promessa ||= preparar()),
+    ouvir, gravar, anos, regras, lerConfig, sair,
+    mostrarRegras: () => { if (usuario) telaRegras(true); },
+    trocarConfig: () => telaConfig(true),
+    usarNuvem: () => { gravarLocal(CHAVE_MODO, null); location.reload(); },
+    info: () => ({ email: usuario ? usuario.email : null, projeto: fb ? fb.cfg.projectId : (config() || {}).projectId || null, origem: origemConfig(), ente: ENTE }),
+  };
+})();

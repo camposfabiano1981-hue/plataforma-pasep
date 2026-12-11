@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plataforma PASEP</title>
+<meta name="description" content="Apuração mensal da contribuição para o PASEP (Lei 9.715/1998): lê os PDFs do DAF, do Comparativo da Receita e do IPI-Exportação, apura e emite os relatórios.">
+<!--@WEB-->
+<meta name="theme-color" content="#141311" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#eeeae4" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icones/icone-180.png">
+<!--/@WEB-->
+<style>
+@font-face{font-family:'Schibsted Grotesk';font-style:normal;font-weight:400;font-display:swap;src:url(vendor/schibsted-grotesk-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Schibsted Grotesk';font-style:normal;font-weight:500;font-display:swap;src:url(vendor/schibsted-grotesk-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Schibsted Grotesk';font-style:normal;font-weight:700;font-display:swap;src:url(vendor/schibsted-grotesk-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'Schibsted Grotesk';font-style:normal;font-weight:800;font-display:swap;src:url(vendor/schibsted-grotesk-latin-800-normal.woff2) format('woff2')}
+</style>
+<style>
+/* VOICE: sóbrio e técnico, como uma boa contadoria pública: números exatos, cada valor com a sua origem.
+   IDEA: um livro de apuração fiscal — folha pautada, células amarelas para lançar, verdes para o que o cálculo devolve.
+   PICTURE: no painel, colunas mensais da contribuição partida em retido no DAF e a recolher; na apuração, a síntese com o DARF em destaque.
+   COLOUR and TYPE: pedra #e7e4df, preto, tijolo #c8371e só para o valor a recolher, painéis brancos; Schibsted Grotesk, algarismos tabulares.
+   LAYOUT: cabeçalho com abas; tabela pautada como protagonista; síntese fixa à direita acima de 980px, empilhada no celular. */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#211e1b);--ink:light-dark(#141311,#eeeae4);--mute:light-dark(#5d5750,#a9a197);--line:light-dark(#d3cdc4,#3b3631);--brick:light-dark(#c8371e,#f0715a);--brick-bg:light-dark(#f9e4de,#3a211b);--in:light-dark(#fff4c8,#332d14);--in-line:light-dark(#dcc670,#6b5c26);--calc:light-dark(#e3f0e5,#1b2c20);--calc-ink:light-dark(#1d6b3a,#8fd6a6);--ded:light-dark(#f6e6db,#33231a);--ret:light-dark(#77706a,#8d857b);--focus:light-dark(#1f4fd6,#93b2ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Schibsted Grotesk',system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.4vw,48px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.fig{position:relative;min-height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}code{overflow-wrap:anywhere}html{scroll-padding-top:120px}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.06;margin:0 0 12px;text-wrap:balance;font-weight:800;letter-spacing:-.01em}
+h2{font-size:22px;line-height:1.2;margin:0 0 12px}
+h3{font-size:17px;margin:0}
+.lead{font-size:17px;max-width:70ch;margin:0 0 20px;color:var(--ink)}
+.mute{color:var(--mute)}small{font-size:13px}
+.num,td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:500}
+button:hover{border-color:var(--ink)}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.danger{color:var(--brick);border-color:currentColor}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+select,input[type=text],input[type=number],input[type=date],input:not([type]),textarea{min-height:44px;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:8px 10px;font-size:16px}
+textarea{width:100%;min-height:72px;resize:vertical}
+label{font-size:14px;color:var(--mute)}
+label>select,label>input{display:block;margin-top:4px;color:var(--ink);width:100%}
+/* cabeçalho */
+.top{position:sticky;top:0;z-index:20;background:var(--ink);color:var(--bg);padding:10px max(4vw,16px) 0}
+.top .row{max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+.brand{flex:1 1 260px;line-height:1.25}.brand b{font-size:17px;display:block}.brand span{font-size:13px;opacity:.75}
+.top select{min-height:36px;padding:4px 8px;background:transparent;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 40%,transparent)}
+.top select option{color:#141311;background:#fff}
+.st{font-size:13px;padding:4px 10px;border-radius:99px;border:1px solid color-mix(in srgb,var(--bg) 35%,transparent);white-space:nowrap}
+.st.err{background:var(--brick);border-color:var(--brick);color:#fff}
+.tabs{max-width:1240px;margin:8px auto 0;display:flex;gap:2px}
+.tabs a{flex:none;color:var(--bg);text-decoration:none;padding:10px 14px;font-weight:500;border-bottom:3px solid transparent;opacity:.75}
+.tabs a[aria-current=page]{opacity:1;border-color:var(--brick)}
+.tabs a:hover{opacity:1}
+/* painel */
+.figs{display:flex;flex-wrap:wrap;border-top:2px solid var(--ink);border-bottom:1px solid var(--line);margin:8px 0 24px}
+.figs>div{flex:1 1 200px;padding:12px 14px 14px 0;margin-right:14px}
+.figs>div+div{border-left:1px solid var(--line);padding-left:16px}
+.figs span{display:block;font-size:13px;color:var(--mute)}
+.figs b{display:block;font-size:clamp(18px,1.75vw,23px);font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.3}
+.figs .hot b{color:var(--brick)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14px;color:var(--mute);margin:8px 0 0}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+#chartSvg .gl{stroke:var(--line);stroke-width:1}#chartSvg .ax{fill:var(--mute);font-size:12px}#chartSvg .vl{fill:var(--ink);font-size:12px;font-weight:500}
+#chartSvg .bE{fill:var(--ret)}#chartSvg .bR{fill:var(--brick)}#chartSvg .bP{fill:none;stroke:var(--mute);stroke-dasharray:4 3}#chartSvg rect{cursor:pointer}
+.sheet{background:var(--panel);border-radius:8px;padding:clamp(14px,2.4vw,28px);box-shadow:0 1px 0 var(--line)}
+table{border-collapse:collapse;width:100%}
+.ledger th{font-size:13px;font-weight:500;color:var(--mute);text-align:left;padding:8px 10px;border-bottom:2px solid var(--ink);white-space:nowrap}
+.ledger td{padding:10px;border-bottom:1px solid var(--line)}
+.ledger tbody tr{cursor:pointer}.ledger tbody tr:hover td{background:var(--bg)}
+.ledger tfoot td{font-weight:700;border-top:2px solid var(--ink);border-bottom:0}
+.ledger .rc{color:var(--brick);font-weight:700}
+.pill{display:inline-block;font-size:13px;padding:2px 9px;border-radius:99px;background:var(--bg);white-space:nowrap}
+.pill.ok{background:var(--calc);color:var(--calc-ink)}.pill.pend{background:var(--brick-bg);color:var(--brick)}
+.alerts{list-style:none;padding:0;margin:0}
+.alerts li{padding:12px 0 12px 18px;border-bottom:1px solid var(--line);position:relative;max-width:90ch}
+.alerts li::before{content:"";position:absolute;left:0;top:20px;width:8px;height:8px;border-radius:50%;background:var(--mute)}
+.alerts li.alta::before{background:var(--brick)}.alerts li.media::before{background:#d99a1c}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.two{display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+/* apuração */
+.mesbar{display:flex;gap:6px;padding-bottom:4px;margin-bottom:18px}
+.chip{flex:none;min-height:40px;padding:0 12px;border-radius:99px;display:flex;gap:7px;align-items:center}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.dot{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--mute)}
+.dot.ok{background:var(--calc-ink);border-color:var(--calc-ink)}.dot.pg{background:var(--ink);border-color:var(--ink)}.chip.on .dot.pg{background:var(--bg);border-color:var(--bg)}
+.apu{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:28px;align-items:start}
+@media(max-width:980px){.apu{grid-template-columns:minmax(0,1fr)}.sint{order:-1}}
+.blk{margin:0 0 22px}
+.bh{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;border-bottom:2px solid var(--ink);padding-bottom:6px}
+.bh .sg{font-size:13px;color:var(--mute);margin-left:auto}
+.tag{font-weight:800;font-size:14px;background:var(--ink);color:var(--bg);border-radius:4px;padding:1px 7px}
+.blk.neg .tag{background:var(--brick)}
+.lin td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+.lin td.cod{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--mute);font-size:14px;width:1%}
+.lin small{display:block;color:var(--mute)}
+.lin td.vv{width:210px}
+.lin tfoot td{font-weight:700;border-bottom:0;padding-top:8px}
+.lin tfoot td.num{background:var(--calc);color:var(--calc-ink);border-radius:4px}
+.blk.neg .lin tfoot td.num{background:var(--ded);color:var(--brick)}
+.totline{display:flex;justify-content:space-between;gap:12px;font-weight:700;padding:10px 12px;background:var(--calc);color:var(--calc-ink);border-radius:6px;margin:-8px 0 24px}
+input.in{width:100%;min-height:40px;text-align:right;font-variant-numeric:tabular-nums;background:var(--in);border:1px solid var(--in-line);border-radius:4px;padding:6px 8px;font-size:16px}
+input.in.imp{box-shadow:inset 4px 0 0 var(--calc-ink)}
+input.in::placeholder{color:color-mix(in srgb,var(--mute) 45%,transparent)}
+.daf th{font-size:13px;font-weight:500;color:var(--mute);padding:6px;text-align:right;border-bottom:2px solid var(--ink);white-space:nowrap}
+.daf th:first-child{text-align:left}
+.daf td{padding:4px;border-bottom:1px solid var(--line)}
+.daf td.f{white-space:nowrap;padding-right:10px}.daf td.f b{display:block}.daf td.f small{color:var(--mute);display:block;max-width:220px;white-space:normal;line-height:1.3}
+.daf input.in{min-width:112px}
+.daf td.num{font-weight:700;background:var(--calc);color:var(--calc-ink);padding:6px 8px}
+.daf tfoot td{font-weight:700;border-bottom:0}
+.sint{position:sticky;top:120px;background:var(--panel);border-radius:8px;padding:20px;border-top:4px solid var(--ink)}
+.sint h2{font-size:17px}
+.sint dl{margin:0}.sint dl div{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.sint dt{color:var(--mute)}.sint dd{margin:0;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:500}
+.sint dl div.t dd,.sint dl div.t dt{font-weight:700;color:var(--ink)}
+.darf{margin:16px 0 14px;padding:16px;background:var(--brick-bg);border-radius:6px}
+.darf span{display:block;font-size:14px}
+.darf strong{display:block;font-size:clamp(28px,3.4vw,38px);line-height:1.15;color:var(--brick);font-variant-numeric:tabular-nums;white-space:nowrap}
+.darf small{display:block;color:var(--mute);margin-top:4px}
+.obsx{margin-top:8px}
+/* importar */
+.drop{display:grid;place-items:center;text-align:center;gap:4px;border:2px dashed var(--mute);border-radius:10px;padding:36px 16px;background:var(--panel);cursor:pointer;color:var(--ink)}
+.drop.over{border-color:var(--brick);background:var(--brick-bg)}
+.drop strong{font-size:22px}.drop span{color:var(--mute)}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.note{font-size:14px;color:var(--mute);max-width:80ch}
+.job{background:var(--panel);border-radius:8px;margin:18px 0;border-left:4px solid var(--ink)}
+.job>header{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
+.job>header b{display:block;overflow-wrap:anywhere}.job>header small{color:var(--mute)}
+.jb{padding:14px 18px}
+.jopts{display:flex;flex-wrap:wrap;gap:12px 18px;margin-bottom:12px}.jopts label{flex:1 1 230px}
+.rev th{font-size:13px;font-weight:500;color:var(--mute);text-align:left;padding:6px 8px;border-bottom:2px solid var(--ink);white-space:nowrap}
+.rev td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+.rev th.r{text-align:right}.rev td.src{font-size:13px;color:var(--mute);max-width:420px;overflow-wrap:anywhere}
+.rev tr.off td{opacity:.5}
+.rev input.in{min-width:130px}
+.rev select{min-height:38px;padding:4px 6px}
+.rev input[type=checkbox]{width:22px;height:22px}
+.warn{color:var(--brick);font-size:14px}
+.job footer{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:0 18px 16px}
+details.txt{padding:0 18px 16px}details.txt pre{max-height:320px;background:var(--bg);padding:12px;border-radius:6px;font-size:12px;white-space:pre}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:g 0.8s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes g{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+/* parâmetros */
+.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.ed td{padding:4px;border-bottom:1px solid var(--line)}.ed th{font-size:13px;color:var(--mute);font-weight:500;text-align:left;padding:4px;border-bottom:2px solid var(--ink)}
+.ed input{width:100%;min-height:40px;border:1px solid var(--line);border-radius:4px;padding:6px 8px;background:var(--panel)}
+.ed button{min-height:40px;padding:0 12px}
+section.sheet+section.sheet{margin-top:22px}
+/* toast e diálogo */
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 12px 10px 18px;border-radius:8px;display:none;gap:12px;align-items:center;z-index:50;max-width:calc(100vw - 24px);box-shadow:0 6px 20px #0004}
+#toast{width:max-content;max-width:min(680px,calc(100vw - 24px))}#toast span{flex:1 1 auto}#toast button{flex:none}#toast.on{display:flex}#toast button{min-height:36px;background:transparent;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 40%,transparent)}
+dialog{border:0;border-radius:10px;padding:0;max-width:min(560px,calc(100vw - 24px));background:var(--panel);color:var(--ink)}
+dialog::backdrop{background:#0007}
+dialog .f{padding:22px}dialog h3{font-size:20px;margin-bottom:10px}dialog menu{display:flex;justify-content:flex-end;gap:10px;padding:0;margin:18px 0 0}
+body.carregando main input,body.carregando main textarea,body.carregando main select{pointer-events:none;opacity:.6}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.lin td.vv{width:140px}.lin td.cod{white-space:normal;overflow-wrap:anywhere;max-width:76px;font-size:12px}.figs>div+div{border-left:0;padding-left:0}.figs>div{border-top:1px solid var(--line)}}
+@media print{.top,#toast,.acts,.mesbar{display:none}}
+/* conferência DAF × receita */
+.conc th{font-size:13px;font-weight:500;color:var(--mute);text-align:right;padding:6px 8px;border-bottom:2px solid var(--ink);white-space:nowrap}.conc th:first-child{text-align:left}
+.conc td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}.conc td small{display:block;color:var(--mute);font-size:13px}
+.conc tr.dif td{background:var(--brick-bg)}
+.lote{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;background:var(--panel);border-radius:8px;padding:14px 18px;margin:18px 0 0;border-left:4px solid var(--brick)}
+.lote p{margin:0;flex:1 1 320px}
+details.fund{padding:0 0 6px}details.fund summary{cursor:pointer;padding:8px 0;font-weight:500}
+.rod{padding-top:0}@media print{.rod{display:none}}.rod small{display:block;max-width:90ch}
+/* relatórios, visualizador do PDF e impressão */
+.relbar{display:flex;flex-wrap:wrap;gap:12px 14px;align-items:end;margin:0 0 20px}.relbar label{min-width:220px}.relbar .acts{margin:0}
+details.pdfv{padding:0 18px 6px}.pdfv summary,.txt summary{cursor:pointer;padding:11px 0;font-weight:500}
+.pdfv img{display:block;width:100%;max-width:920px;margin:10px auto;background:#fff;border:1px solid var(--line);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.calcd{color:var(--calc-ink);font-size:13px}.okc{color:var(--calc-ink);font-weight:500}
+label.chk{color:var(--ink);display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:15px}label.chk input{width:22px;height:22px;flex:none;margin-top:1px}
+@media print{body.rel{background:#fff}body.rel .top,body.rel .relbar,body.rel #relBox>h1,body.rel #relBox>.lead,body.rel #toast{display:none!important}body.rel .band{padding:0}body.rel .paper{box-shadow:none;max-width:none;padding:0;margin:0}body.rel .paper .scroll{overflow:visible}}
+/* entrada: configuração do Firebase, login e regras de acesso */
+#porta{position:fixed;inset:0;z-index:60;background:var(--bg);overflow:auto;padding:clamp(20px,5vw,56px) max(4vw,16px)}
+html.locked,html.locked body{overflow:hidden}
+.porta-in{max-width:680px;margin:0 auto;display:grid;gap:18px}
+.porta-marca{display:flex;gap:14px;align-items:center}.porta-marca svg{width:48px;height:48px;flex:none}
+.porta-marca b{display:block;font-size:20px;line-height:1.2}.porta-marca span{color:var(--mute);font-size:14px}
+#porta .sheet{display:grid;gap:14px}#porta h1{font-size:26px;margin:0}#porta p{margin:0}
+#porta ol{margin:0;padding-left:22px;display:grid;gap:8px}#porta code{font-size:14px;background:var(--bg);padding:1px 5px;border-radius:4px}
+#porta textarea{font:14px/1.45 ui-monospace,Consolas,monospace;min-height:150px}
+#porta .err{color:var(--brick);font-weight:500;min-height:1em}#porta .err:empty{display:none}
+#porta .acts{margin:0}#porta a{color:inherit}
+.g-btn{display:inline-flex;align-items:center;gap:12px;font-size:17px;min-height:52px;padding:0 22px}.g-btn svg{width:22px;height:22px}
+.top .conta{min-height:36px;padding:0 12px;background:transparent;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 35%,transparent);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.top .conta:hover{border-color:var(--bg)}
+@media print{#porta{display:none!important}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body class="carregando">
+<div id="porta" hidden></div>
+<header class="top">
+  <div class="row">
+    <div class="brand"><b id="entNome">Plataforma PASEP</b><span id="entSub">Apuração da contribuição para o PASEP</span></div>
+    <label style="color:inherit;opacity:.85">Exercício <select id="selAno" aria-label="Exercício"></select></label>
+    <span id="st" class="st" role="status">Carregando…</span>
+    <button type="button" id="btnConta" class="conta" hidden></button>
+  </div>
+  <nav class="tabs scroll" aria-label="Seções">
+    <a href="#painel">Painel</a><a href="#apuracao">Apuração mensal</a><a href="#importar">Importar PDF</a><a href="#ipi">IPI-Exportação</a><a href="#relatorios">Relatórios</a><a href="#parametros">Parâmetros</a>
+  </nav>
+</header>
+<main>
+  <div id="v-painel" class="view">
+    <section class="band"><div class="wrap">
+      <h1 id="pTitle">PASEP</h1>
+      <p class="lead" id="pLead"></p>
+      <div class="figs" id="pFigs"></div>
+      <div class="fig" id="chartBox"><svg id="chartSvg" role="img" aria-label="Contribuição mensal do PASEP: retido no DAF e a recolher"></svg></div>
+      <div class="legend"><span><i style="background:var(--ret)"></i>Retido no DAF/STN</span><span><i style="background:var(--brick)"></i>A recolher por DARF</span><span><i style="border:1px dashed var(--mute)"></i>Mês sem apuração</span></div>
+    </div></section>
+    <section class="band" style="padding-top:0"><div class="wrap two">
+      <div class="sheet"><h2>Mês a mês</h2><div class="scroll"><table class="ledger" id="pTab"></table></div>
+        <div class="acts"><button class="pri" data-go="xlsx">Exportar planilha Excel</button><button data-go="importar">Importar PDF</button><button data-go="rel-ano">Demonstrativo anual para imprimir</button><button data-go="json">Baixar backup (.json)</button></div></div>
+      <div class="sheet"><h2>Pontos de atenção</h2><ul class="alerts" id="pAl"></ul></div>
+    </div></section>
+  </div>
+  <div id="v-apuracao" class="view" hidden><section class="band"><div class="wrap" id="apuBox"></div></section></div>
+  <div id="v-importar" class="view" hidden><section class="band"><div class="wrap">
+    <h1>Importar relatórios</h1>
+    <p class="lead">Solte os PDFs do mês. O <b>Demonstrativo de Distribuição da Arrecadação (DAF)</b> do Banco do Brasil preenche as retenções de PASEP por fonte e parcela; o <b>Comparativo da Receita</b> do sistema contábil preenche as contas do mapa (A1 a B3); o <b>repasse de IPI-Exportação</b> do Portal da Transparência preenche a memória do IPI. Nada entra na apuração antes da sua conferência.</p>
+    <label class="drop" id="drop"><input type="file" id="fileIn" multiple accept=".pdf,.xlsx,application/pdf"><strong>Solte os arquivos aqui</strong><span>ou toque para escolher · PDF do DAF, Comparativo da Receita, repasse de IPI-Exportação ou a planilha PASEP (.xlsx)</span></label>
+    <p class="note" id="impNote">A leitura acontece neste navegador: os arquivos não são enviados a nenhum servidor.</p>
+    <div id="jobs"></div>
+  </div></section></div>
+  <div id="v-ipi" class="view" hidden><section class="band"><div class="wrap" id="ipiBox"></div></section></div>
+  <div id="v-relatorios" class="view" hidden><section class="band"><div class="wrap" id="relBox"></div></section></div>
+  <div id="v-parametros" class="view" hidden><section class="band"><div class="wrap" id="parBox"></div></section></div>
+</main>
+<footer class="band rod"><div class="wrap mute"><small id="rodTxt">Plataforma PASEP · versão 3.0</small></div></footer>
+<div id="toast" role="status"><span id="toastT"></span><button id="toastU" hidden>Desfazer</button></div>
+<style id="pgsz"></style>
+<!--@WEB-->
+<script src="js/nuvem-config.js"></script>
+<script src="js/nuvem.js"></script>
+<!--/@WEB-->
+<dialog id="dlg"><div class="f"><h3 id="dlgT"></h3><div id="dlgB"></div><menu><button type="button" data-v="no">Cancelar</button><button type="button" data-v="ok" class="pri" id="dlgOk">Confirmar</button></menu></div></dialog>
+<script>
+{
+'use strict';
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone=o=>JSON.parse(JSON.stringify(o));
+const MES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const MESU=MES.map(m=>m.toUpperCase());
+const r2=n=>{n=+n||0;return Math.round(n*100+(n>=0?1e-7:-1e-7))/100};
+const NF=new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const num=n=>NF.format(r2(n));
+const brl=n=>'R$ '+num(n);
+const mil=n=>Math.round(n/1000).toLocaleString('pt-BR')+' mil';
+const mi=n=>Math.abs(n)>=1e6?'R$ '+(n/1e6).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' mi':brl(n);
+const normTxt=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase();
+const normCod=s=>String(s??'').replace(/\D/g,'').replace(/0+$/,'');
+function parseBR(s){
+  s=String(s??'').replace(/R\$|\s| /g,'');if(!s)return 0;
+  let neg=/^\(.*\)$/.test(s)||s.startsWith('-');s=s.replace(/[()\-+]/g,'');
+  if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');
+  else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');
+  const n=parseFloat(s);return isFinite(n)?(neg?-n:n):0;
+}
+const pdata=s=>{const m=String(s||'').match(/(\d{2})[./](\d{2})[./](\d{4})/);return m?{d:+m[1],m:+m[2],a:+m[3],s:`${m[1]}/${m[2]}/${m[3]}`}:null};
+function pascoa(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=(h+l-7*m+114)%31+1;return new Date(y,mo-1,da)}
+function feriado(d){if(['1-1','4-21','5-1','9-7','10-12','11-2','11-15','11-20','12-25'].includes((d.getMonth()+1)+'-'+d.getDate()))return true;const p=pascoa(d.getFullYear()),s=d.toDateString();return[-48,-47,-2].some(n=>{const x=new Date(p);x.setDate(x.getDate()+n);return x.toDateString()===s})}
+function venc(ano,mes){const d=new Date(ano,mes,Math.min(28,Math.max(1,+state.ent.dia||25)));if(+state.ent.dia>28)d.setDate(+state.ent.dia);while(d.getDay()===0||d.getDay()===6||feriado(d))d.setDate(d.getDate()-1);return d}
+const fdata=d=>d.toLocaleDateString('pt-BR');
+const hoje=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
+
+/* ---------- configuração padrão (planilha PASEP_PMC_v3) ---------- */
+const ENT={nome:'Município de Corumbá',cnpj:'03.330.461/0001-10',unid:'Prefeitura Municipal',aliq:1,fundeb:20,darf:'0885',dia:25,ipiCod:'1.7.2.1.52.0.0',dedFundeb:'9.5.1.0.00.00.00',fundebFora:'1.7.2.1.51.0.0',local:'Corumbá/MS',ass1:'Responsável pela apuração',ass2:'Contador(a) responsável | CRC'};
+const BLOCOS=[
+ {id:'A1',nome:'Receitas correntes',sg:1,txt:'(+) compõe a base'},
+ {id:'A2',nome:'Transferências de capital',sg:1,txt:'(+) compõe a base'},
+ {id:'B1',nome:'Transferências de convênios',sg:-1,txt:'(−) excluída da base · Lei 9.715/1998, art. 2º, § 7º'},
+ {id:'B2',nome:'Deduções da receita (FUNDEB e constitucionais)',sg:-1,txt:'(−) excluída da base'},
+ {id:'B3',nome:'Receitas do RPPS (FUNPREV)',sg:-1,txt:'(−) excluída da base'}];
+const CONTAS=[
+ {id:'A1-1',b:'A1',cod:'1.0.0.0.00.00.00',tit:'Receitas correntes',uo:'1% Prefeitura',pdf:true},
+ {id:'A2-1',b:'A2',cod:'2.4.0.0.00.00.00',tit:'Transferências de capital',uo:'Prefeitura',pdf:true},
+ {id:'B1-1',b:'B1',cod:'1.7.1.7.00.0.0.00',tit:'Outras transf. convênios União - principal',uo:'Prefeitura',pdf:true},
+ {id:'B1-2',b:'B1',cod:'1.7.2.4.00.0.0.00',tit:'Transf. convênio Estados - educação',uo:'Prefeitura',pdf:true},
+ {id:'B1-3',b:'B1',cod:'2.4.1.4.00.0.0.00',tit:'Transf. conv. União para o SUS',uo:'Prefeitura',pdf:true},
+ {id:'B1-4',b:'B1',cod:'2.4.2.2.00.0.0.00',tit:'Transf. conv. Estados p/ o SUS',uo:'Prefeitura',pdf:true},
+ {id:'B2-1',b:'B2',cod:'9.0.0.0.00.00.00',tit:'Deduções da receita (FUNDEB / constitucionais)',uo:'—',pdf:true},
+ {id:'B3-1',b:'B3',cod:'1.2.1.5.0.00.00',tit:'Contrib. sociais esp. Estados/Mun. RPPS',uo:'FUNPREV',pdf:false},
+ {id:'B3-2',b:'B3',cod:'1.3.0.0.0.00.00',tit:'Receita patrimonial RPPS',uo:'FUNPREV',pdf:false},
+ {id:'B3-3',b:'B3',cod:'1.9.0.0.0.00.00',tit:'Outras receitas correntes RPPS',uo:'FUNPREV',pdf:false}];
+const FONTES=[
+ {s:'FPM',d:'Fundo de Participação dos Municípios',nat:'1.7.1.1.51.0.0',kw:'FPM; FUNDO DE PARTICIPACAO DOS MUNICIPIOS; FUNDO DE PARTICIPACAO'},
+ {s:'FEP',d:'Fundo Especial do Petróleo (royalties)',nat:'1.7.1.2.52.0.0',kw:'FEP; FUNDO ESPECIAL; ROYALTIES; ROYALTY; ANP; PETROLEO'},
+ {s:'ITR',d:'Imposto Territorial Rural (cota-parte)',nat:'1.7.1.1.52.0.0',kw:'ITR; TERRITORIAL RURAL'},
+ {s:'CFM',d:'CFEM — Compensação Financeira pela Exploração Mineral',nat:'1.7.1.2.51.0.0',kw:'CFM; CFEM; RECURSOS MINERAIS; EXPLORACAO MINERAL; MINERAL'},
+ {s:'IPI',d:'IPI-Exportação (LC 61/1989)',nat:'1.7.2.1.52.0.0',kw:'IPI-EXP; IPI EXP; IPI-EXPORTACAO; IPI EXPORTACAO; IPI - EXPORTACAO; IPM; IPI'},
+ {s:'ADO',d:'ADO 25 — compensação LC 176/2020',nat:'1.7.1.9.58.0.0',kw:'ADO; ADO25; LC 176; LC 176/2020; LEI COMPLEMENTAR 176; KANDIR'},
+ {s:'CIDE',d:'CIDE-Combustíveis',nat:'1.7.2.1.53.0.0',kw:'CIDE; CID; DOMINIO ECONOMICO'},
+ {s:'OUT',d:'Outras transferências com retenção',nat:'',kw:''}];
+/* conferência: fundo do DAF (sigla do cabeçalho) × código da receita no relatório contábil */
+const CONC=[
+ {daf:'FPM',d:'Cota-parte do FPM',cod:'1.7.1.1.51.0.0',modo:'cred'},
+ {daf:'ITR',d:'Cota-parte do ITR',cod:'1.7.1.1.52.0.0',modo:'cred'},
+ {daf:'CFM',d:'CFEM — exploração mineral',cod:'1.7.1.2.51.0.0',modo:'cred'},
+ {daf:'FEP',d:'Royalties do petróleo / FEP',cod:'1.7.1.2.52.0.0',modo:'cred'},
+ {daf:'ADO',d:'LC 176/2020 (ADO 25)',cod:'1.7.1.9.58.0.0',modo:'cred'},
+ {daf:'ICS',d:'Cota-parte do ICMS',cod:'1.7.2.1.50.0.0',modo:'cred'},
+ {daf:'IPM',d:'Cota-parte do IPI-Exportação',cod:'1.7.2.1.52.0.0',modo:'ipi'},
+ {daf:'CID',d:'Cota-parte da CIDE',cod:'1.7.2.1.53.0.0',modo:'cred'},
+ {daf:'FEB',d:'FUNDEB recebido',cod:'1.7.5.1.50.0.0',modo:'liq'}];
+const TOL=1;
+
+/* ---------- estado ---------- */
+let state=null,ui={view:'painel',mes:1},jobs=[],jobSeq=0;
+function novoEstado(a,base){return{v:1,kwv:3,ano:a,ent:clone(base?.ent||ENT),contas:clone(base?.contas||CONTAS),fontes:clone(base?.fontes||FONTES),conc:clone(base?.conc||CONC),meses:{},ipi:{}}}
+function migrar(s){s.ent={...ENT,...s.ent};s.contas||=clone(CONTAS);s.fontes||=clone(FONTES);s.conc||=clone(CONC);s.meses||={};s.ipi||={};for(const m of Object.values(s.meses)){m.v||={};m.daf||={};m.src||={};m.obs||='';m.pago||=''}
+  if((s.kwv||0)<2){for(const d of FONTES){const f=s.fontes.find(x=>x.s===d.s);if(!f)continue;const tem=new Set(String(f.kw||'').split(';').map(k=>normTxt(k).trim()).filter(Boolean));const add=d.kw.split(';').map(k=>k.trim()).filter(k=>k&&!tem.has(normTxt(k)));if(add.length)f.kw=[f.kw,...add].filter(Boolean).join('; ')}s.kwv=2}
+  if((s.kwv||0)<3){const NAT={'1.7.0.8.01.1.0':'FPM','1.7.0.8.02.1.0':'FEP','1.6.1.0.00.1.0':'ITR','1.7.0.8.05.1.0':'CFM','1.7.0.8.04.1.0':'IPI','1.7.0.8.06.1.0':'ADO','1.7.0.8.07.1.0':'CIDE'};for(const f of s.fontes){const d=FONTES.find(x=>x.s===NAT[f.nat]);if(d)f.nat=d.nat}s.kwv=3}
+  return s}
+function M(i){return state.meses[i]||={v:{},daf:{},obs:'',pago:'',src:{},np:3}}
+function calc(i,st=state){
+  const m=st.meses[i]||{v:{},daf:{}},s={A1:0,A2:0,B1:0,B2:0,B3:0};
+  for(const c of st.contas)s[c.b]+=+(m.v||{})[c.id]||0;
+  const A=r2(s.A1+s.A2),B=r2(s.B1+s.B2+s.B3),C=r2(A-B),D=C>0?r2(C*(+st.ent.aliq||0)/100):0;
+  let E=0;const porF={};for(const f of st.fontes){const t=((m.daf||{})[f.s]||[]).reduce((a,x)=>a+(+x||0),0);porF[f.s]=r2(t);E+=t}
+  E=r2(E);return{...s,A,B,C,D,E,R:r2(D-E),porF,lanc:D>0};
+}
+const ipiCalc=b=>r2(b*(1-state.ent.fundeb/100)*state.ent.aliq/100);
+
+/* ---------- armazenamento: nuvem (Cloud Firestore, js/nuvem.js) ou só este navegador ---------- */
+const KEY='pasep:v1:';
+/* modo 'nuvem': um documento por exercício (pasep/{ente}/exercicios/{ano}), em tempo real entre os computadores;
+   prov: exercício aberto sem internet e ainda não baixado neste aparelho, que não é gravado (não sobrescreve a nuvem) */
+const store={ready:false,last:'',timer:0,modo:'local',nv:null,email:'',unsub:null,anos:new Set(),pend:false,info:null,prov:false,sinc:false,erro:''};
+const hhmm=d=>d.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+function setSt(t,err,tip){const e=$('#st');e.textContent=t;e.classList.toggle('err',!!err);e.title=tip||''}
+function stPadrao(){
+  if(!store.ready)return setSt('Carregando…');
+  if(store.modo!=='nuvem')return setSt('Salvo neste navegador');
+  if(store.erro)return setSt(store.erro,true);
+  if(store.prov)return setSt('Sem internet · exercício não baixado',true,'Este exercício ainda não foi aberto neste aparelho com internet. As alterações feitas agora não serão salvas.');
+  if(store.timer)return setSt('Salvando…');
+  if(store.pend)return setSt(navigator.onLine?'Enviando à nuvem…':'Sem internet · salvo no aparelho',false,'As alterações ficam guardadas neste aparelho e vão para a nuvem quando a conexão voltar.');
+  const i=store.info;setSt(store.sinc||!navigator.onLine?'Salvo na nuvem':'Sincronizando…',false,i&&i.em?`Última gravação: ${hhmm(i.em)}${i.por?' por '+i.por:''}`:'');
+}
+function lerLocal(a){try{const j=localStorage.getItem(KEY+a);return j?migrar(JSON.parse(j)):null}catch{return null}}
+function pronto(){store.ready=true;document.body.classList.remove('carregando')}
+/* exercício novo só é gravado depois da primeira alteração */
+function carregarLocal(a){state=lerLocal(a)||novoEstado(a,state);store.last=JSON.stringify(state);pronto()}
+function salvar(){if(!store.ready)return;setSt('Salvando…');clearTimeout(store.timer);store.timer=setTimeout(flush,store.modo==='nuvem'?800:400)}
+function flush(){
+  clearTimeout(store.timer);store.timer=0;if(!state||!store.ready)return;const j=JSON.stringify(state);if(j===store.last)return stPadrao();
+  if(store.modo==='nuvem'){
+    if(store.prov)return stPadrao();
+    if(j.length>1e6){store.erro='Exercício grande demais para a nuvem — baixe o backup';return stPadrao()}
+    const ano=state.ano;store.last=j;store.pend=true;store.erro='';store.anos.add(ano);stPadrao();
+    store.nv.gravar(ano,j).catch(e=>{if(state.ano===ano&&store.last===j)store.last='';store.pend=false;
+      store.erro=e&&e.code==='permission_denied'?'Sem permissão para gravar na nuvem':'Não foi possível salvar na nuvem';stPadrao();
+      toast(store.erro+(e&&e.code==='permission_denied'?' — confira as regras de acesso do Firestore.':' — baixe o backup (.json) para não perder as alterações.'))});
+    return;
+  }
+  try{localStorage.setItem(KEY+state.ano,j);store.last=j;stPadrao()}catch{setSt('Não foi possível salvar neste navegador — baixe o backup',true)}
+}
+/* abre um exercício na nuvem e acompanha as alterações feitas em outros computadores */
+function ouvirAno(a){
+  store.unsub?.();store.ready=false;store.prov=false;store.sinc=false;store.pend=false;store.erro='';store.info=null;store.last='';
+  document.body.classList.add('carregando');setSt('Carregando…');
+  let espera=0;
+  const inicial=(snap,semNuvem)=>{
+    clearTimeout(espera);espera=0;let loc=null;
+    if(snap&&snap.existe){state=migrar(JSON.parse(snap.json));store.last=snap.json}
+    else if(!semNuvem&&(loc=lerLocal(a))){state=loc;store.last=''}
+    else{state=novoEstado(a,state);store.last=JSON.stringify(state)}
+    store.prov=!!semNuvem;pronto();aposCarregar();
+    if(loc){salvar();toast(`Os dados de ${a} gravados neste navegador foram enviados para a nuvem.`)}
+  };
+  store.unsub=store.nv.ouvir(a,snap=>{
+    if(state&&state.ano!==a&&store.ready)return;
+    store.pend=snap.pendente;if(!snap.doCache)store.sinc=true;
+    if(snap.existe)store.info={em:snap.salvoEm,por:snap.salvoPor};
+    if(!store.ready){
+      if(snap.existe||!snap.doCache)return inicial(snap,false);
+      /* só o cache local, sem o documento: espera a resposta da nuvem para não abrir um exercício vazio por engano */
+      if(!espera)espera=setTimeout(()=>{if(!store.ready)inicial(null,true)},navigator.onLine?8000:1500);
+      return;
+    }
+    if(store.prov){if(snap.existe||!snap.doCache){inicial(snap,false);if(snap.existe)toast(`Exercício ${a} baixado da nuvem.`)}return}
+    if(!snap.existe||snap.json===store.last||snap.pendente||store.timer)return stPadrao();
+    /* alteração feita em outro computador (ou a primeira resposta da nuvem depois do cache) */
+    const antes=store.last;state=migrar(JSON.parse(snap.json));store.last=snap.json;keepFocus(document.body,render);stPadrao();
+    if(antes&&!snap.doCache)toast(`Exercício ${a} atualizado${snap.salvoPor&&snap.salvoPor!==store.email?' por '+snap.salvoPor:' em outro computador'}.`);
+  },e=>{store.erro=e&&e.code==='permission_denied'?'Sem permissão para ler a nuvem':'Falha na conexão com a nuvem';if(!store.ready)inicial(null,true);stPadrao()});
+}
+function abrirAno(a){if(store.modo==='nuvem')ouvirAno(a);else{carregarLocal(a);aposCarregar()}}
+async function iniciarStore(){
+  const nv=window.PasepNuvem;let r={modo:'local'};
+  if(nv){try{r=await nv.iniciar()}catch(e){console.error(e);r={modo:'local'}}}
+  if(r.modo==='nuvem'){store.modo='nuvem';store.nv=nv;store.email=r.email||'';
+    nv.anos().then(l=>{for(const a of l)store.anos.add(a);if(state&&store.ready)keepFocus(document.body,render)}).catch(()=>{});
+    addEventListener('online',stPadrao);addEventListener('offline',stPadrao)}
+  modoUI();abrirAno(ui.ano);
+}
+function modoUI(){
+  const nuvem=store.modo==='nuvem',b=$('#btnConta');b.hidden=!nuvem;if(nuvem){b.textContent=store.email||'Conta';b.title='Conectado como '+store.email+' · ver a conexão com a nuvem'}
+  $('#rodTxt').textContent=nuvem?'Plataforma PASEP · versão 3.0 · dados no Cloud Firestore (Firebase), atualizados em tempo real entre os computadores que entram com as contas liberadas. Os PDFs são lidos neste navegador e não são enviados.'
+    :'Plataforma PASEP · versão 3.0 · os dados ficam salvos neste navegador. Baixe o backup (.json) ou exporte a planilha para guardar cópia ou levar para outro computador.';
+  $('#impNote').textContent=nuvem?'A leitura acontece neste navegador: os PDFs não são enviados a nenhum servidor; só os valores que você lançar vão para a nuvem.':'A leitura acontece neste navegador: os arquivos não são enviados a nenhum servidor.';
+}
+$('#btnConta').onclick=()=>{ir('parametros');setTimeout(()=>$('#secNuvem')?.scrollIntoView({block:'start'}),0)};
+/* outra aba aberta com a plataforma gravou o mesmo exercício (modo só neste navegador) */
+addEventListener('storage',e=>{if(store.modo!=='local'||!state||e.key!==KEY+state.ano||!e.newValue||e.newValue===store.last)return;try{state=migrar(JSON.parse(e.newValue));store.last=e.newValue;render();toast('Dados atualizados em outra aba.')}catch{}});
+function anosSalvos(){
+  if(store.modo==='nuvem')return[...store.anos];
+  const out=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith(KEY))out.push(+k.slice(KEY.length))}}catch{}return out;
+}
+const BKP='pasep:bkp:',ultBkp=a=>{try{return localStorage.getItem(BKP+a)||''}catch{return''}};
+function aposCarregar(){
+  if(!state)state=novoEstado(ui.ano);
+  if(!ui.mesFix){let u=1;for(let i=1;i<=12;i++)if(calc(i).lanc)u=i;ui.mes=u}
+  stPadrao();render();gravarPref();
+}
+function lerPref(){try{return JSON.parse(localStorage.getItem('pasep:ui')||'{}')}catch{return{}}}
+function gravarPref(){try{localStorage.setItem('pasep:ui',JSON.stringify({mes:ui.mes,ano:state.ano}))}catch{}}
+
+/* ---------- toast, diálogo, downloads ---------- */
+let toastTm=0,undoFn=null;
+function toast(t,undo){$('#toastT').textContent=t;undoFn=undo||null;$('#toastU').hidden=!undo;$('#toast').classList.add('on');clearTimeout(toastTm);toastTm=setTimeout(()=>$('#toast').classList.remove('on'),undo?10000:4500)}
+$('#toastU').onclick=()=>{const f=undoFn;undoFn=null;$('#toast').classList.remove('on');f?.()};
+function marcoUndo(){const prev=JSON.stringify(state);return()=>{state=migrar(JSON.parse(prev));salvar();render();toast('Alteração desfeita.')}}
+$('#dlg').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b)$('#dlg').close(b.dataset.v)});
+function keepFocus(box,fn){const a=document.activeElement;let sel=null;if(a&&box.contains(a)&&a!==box){const at=[...a.attributes].filter(x=>x.name.startsWith('data-')).map(x=>`[${x.name}="${CSS.escape(x.value)}"]`).join('');const j=a.closest('[data-j]');if(at)sel=(j&&j!==a?`[data-j="${j.dataset.j}"] `:'')+a.tagName.toLowerCase()+at}fn();if(sel)box.querySelector(sel)?.focus()}
+function perguntar(t,html,ok='Confirmar'){return new Promise(res=>{const d=$('#dlg');$('#dlgT').textContent=t;$('#dlgB').innerHTML=html;$('#dlgOk').textContent=ok;d.returnValue='';d.onclose=()=>res(d.returnValue==='ok');try{d.showModal()}catch{res(false)}})}
+function baixar(nome,data,mime){
+  const b=data instanceof Blob?data:new Blob([data],{type:mime}),a=document.createElement('a');
+  a.href=URL.createObjectURL(b);a.download=nome;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),8000);toast('Arquivo gerado: '+nome);
+}
+/* bibliotecas carregadas só quando usadas: de vendor/ (site) ou embutidas em base64 (arquivo único, sem internet) */
+const LIBS={pdf:['pdf.min.js','pdf.worker.min.js'],exceljs:['exceljs.min.js'],jspdf:['jspdf.umd.min.js','jspdf.plugin.autotable.min.js']};
+const libP={};
+function carregarLib(arq){
+  const emb=document.getElementById('lib:'+arq);
+  if(emb){const bin=atob(emb.textContent.trim()),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+    const s=document.createElement('script');s.textContent=new TextDecoder().decode(u8);document.head.appendChild(s);emb.remove();return Promise.resolve()}
+  return new Promise((ok,err)=>{const s=document.createElement('script');s.src='vendor/'+arq;s.onload=ok;s.onerror=()=>err(new Error('Biblioteca '+arq+' não carregou. Verifique a internet e tente de novo.'));document.head.appendChild(s)});
+}
+function need(n){return libP[n]||=LIBS[n].reduce((p,u)=>p.then(()=>carregarLib(u)),Promise.resolve()).catch(e=>{delete libP[n];throw e})}
+
+/* ---------- navegação ---------- */
+const VIEWS=['painel','apuracao','importar','ipi','relatorios','parametros'];
+function rota(){const h=location.hash.slice(1);ui.view=VIEWS.includes(h)?h:'painel';render();window.scrollTo(0,0)}
+function ir(v){if(location.hash.slice(1)===v)render();else location.hash=v}
+function render(){
+  if(!state)return;
+  for(const v of VIEWS)$('#v-'+v).hidden=v!==ui.view;
+  document.body.classList.toggle('rel',ui.view==='relatorios');
+  {const n=$('.tabs'),t=$(`.tabs a[href="#${ui.view}"]`);if(n&&t)n.scrollLeft=t.offsetLeft-(n.clientWidth-t.offsetWidth)/2}
+  for(const a of $$('.tabs a')){if(a.getAttribute('href')==='#'+ui.view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
+  $('#entNome').textContent=state.ent.nome;$('#entSub').textContent=`PASEP · CNPJ ${state.ent.cnpj} · ${state.ent.unid}`;
+  const anos=new Set([state.ano,new Date().getFullYear()-1,new Date().getFullYear(),new Date().getFullYear()+1]);
+  for(const a of anosSalvos())anos.add(a);
+  $('#selAno').innerHTML=[...anos].filter(Boolean).sort().map(a=>`<option ${a===state.ano?'selected':''}>${a}</option>`).join('');
+  ({painel:renderPainel,apuracao:renderApuracao,importar:renderJobs,ipi:renderIPI,relatorios:renderRel,parametros:renderPar})[ui.view]();
+}
+addEventListener('hashchange',rota);
+$('#selAno').onchange=e=>{const a=+e.target.value;flush();ui.ano=a;ui.mesFix=false;abrirAno(a)};
+
+/* ---------- painel ---------- */
+let chartRows=[];
+function linhasAno(){return[...Array(12)].map((_,k)=>({i:k+1,c:calc(k+1),v:venc(state.ano,k+1),m:state.meses[k+1]}))}
+function situacao(r){if(!r.c.lanc)return['Pendente','pend'];if(r.m?.pago)return['Pago em '+fdata(new Date(r.m.pago+'T12:00')),'ok'];return['Apurado','']}
+function renderPainel(){
+  const rows=linhasAno(),t={C:0,D:0,E:0,R:0};rows.forEach(r=>{if(r.c.lanc)for(const k in t)t[k]+=r.c[k]});const pend=rows.filter(r=>!r.c.lanc&&r.c.E),eP=pend.reduce((a,r)=>a+r.c.E,0);
+  const n=rows.filter(r=>r.c.lanc).length,h=hoje();
+  $('#pTitle').textContent=n?`PASEP ${state.ano}: ${mi(t.R)} a recolher em ${n} ${n>1?'meses apurados':'mês apurado'}`:`PASEP ${state.ano}: nenhum mês apurado ainda`;
+  const prox=rows.find(r=>r.v>=h);
+  let lead=n?`Contribuição de ${brl(t.D)} (${String(state.ent.aliq).replace('.',',')}% da base de ${brl(t.C)}) menos ${brl(t.E)} já retidos pelo Tesouro no DAF.`:'Importe os PDFs do mês ou a planilha PASEP para começar.';
+  if(pend.length)lead+=` Há ${brl(eP)} retidos no DAF em ${pend.map(r=>MES[r.i-1].toLowerCase()).join(', ')}, que entram no cálculo quando ${pend.length>1?'esses meses forem apurados':'o mês for apurado'}.`;
+  if(prox)lead+=prox.c.lanc?(prox.m?.pago?'':` Próximo DARF: ${MES[prox.i-1].toLowerCase()}, ${brl(prox.c.R)} até ${fdata(prox.v)}.`):` ${MES[prox.i-1]} ainda não foi apurado; o DARF vence em ${fdata(prox.v)}.`;
+  $('#pLead').textContent=lead;
+  const pct=t.D?(t.E/t.D*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
+  $('#pFigs').innerHTML=[['Base de cálculo acumulada',brl(t.C)],['Contribuição apurada',brl(t.D)],['Retido no DAF/STN',brl(t.E)],['A recolher por DARF',brl(t.R),'hot'],['Retido sobre apurado',pct]].map(([a,b,c])=>`<div class="${c||''}"><span>${a}</span><b>${b}</b></div>`).join('');
+  $('#pTab').innerHTML=`<thead><tr><th>Mês</th><th class=r>Base (C)</th><th class=r>Contribuição (D)</th><th class=r>Retido DAF (E)</th><th class=r>A recolher</th><th>Vencimento</th><th>Situação</th></tr></thead><tbody>${rows.map(r=>{const[s,c]=situacao(r);return`<tr data-mes="${r.i}" tabindex="0"><td><b>${MES[r.i-1]}</b></td><td class=r>${r.c.lanc?num(r.c.C):'—'}</td><td class=r>${r.c.lanc?num(r.c.D):'—'}</td><td class=r>${r.c.E?num(r.c.E):'—'}</td><td class="r rc">${r.c.lanc?num(r.c.R):'—'}</td><td class=num style="text-align:left">${fdata(r.v)}</td><td><span class="pill ${c}">${s}</span></td></tr>`}).join('')}</tbody><tfoot><tr><td>Total apurado</td><td class=r>${num(t.C)}</td><td class=r>${num(t.D)}</td><td class=r>${num(t.E)}</td><td class="r rc">${num(t.R)}</td><td colspan=2>${n} de 12 meses</td></tr></tfoot>`;
+  const al=alertas();$('#pAl').innerHTML=al.length?al.map(a=>`<li class="${a.n}">${esc(a.t)}</li>`).join(''):'<li>Nenhuma inconsistência encontrada nos meses apurados.</li>';
+  chartRows=rows;draw();
+}
+function alertas(rel){
+  const out=[],h=hoje();
+  for(let i=1;i<=12;i++){
+    const c=calc(i),v=venc(state.ano,i),m=state.meses[i]||{daf:{}},nm=MES[i-1];
+    if(!c.lanc){if(v<h)out.push({n:'alta',t:`${nm} está sem apuração — o DARF venceu em ${fdata(v)}.`});else if((v-h)/864e5<=31)out.push({n:'media',t:`${nm} ainda não foi apurado — o DARF vence em ${fdata(v)}.`});continue}
+    if(c.R<0)out.push({n:'media',t:`${nm}: as retenções do DAF (${brl(c.E)}) superam a contribuição (${brl(c.D)}); saldo de ${brl(-c.R)} a compensar.`});
+    if(c.A2>0&&c.B1===0)out.push({n:'info',t:`${nm}: há transferências de capital (${brl(c.A2)}) e nenhuma exclusão de convênio em B1 — confirme que nenhuma decorre de convênio (Lei 9.715/1998, art. 2º, § 7º).`});
+    const ib=+state.ipi[i]||0,ret=c.porF.IPI||0;
+    if(ib>0&&Math.abs(ipiCalc(ib)-ret)>0.05)out.push({n:'media',t:`${nm}: PASEP do IPI-Exportação no DAF (${brl(ret)}) difere do cálculo sobre a base após o FUNDEB (${brl(ipiCalc(ib))}); diferença de ${brl(ret-ipiCalc(ib))}.`});
+    else if(!ib&&ret>0)out.push({n:'info',t:`${nm}: há PASEP retido sobre IPI-Exportação (${brl(ret)}) sem o valor bruto na memória do IPI.`});
+    const k=concMes(i);if(k){for(const r of k.rows)if(r.dif!=null&&Math.abs(r.dif)>TOL)out.push({n:'media',t:`${nm}: ${r.c.d} — a receita contabilizada (${brl(r.vr)}) difere do crédito no DAF (${brl(r.vd)}) em ${brl(r.dif)}. Confira se a receita foi registrada pelo valor bruto.`});
+      if(k.fund&&k.fund.dif!=null&&Math.abs(k.fund.dif)>TOL)out.push({n:'media',t:`${nm}: a dedução do FUNDEB na receita (${brl(k.fund.vr)}) difere da soma das retenções (${brl(k.fund.esp)}) em ${brl(k.fund.dif)}.`})}
+  }
+  if(!rel&&store.modo==='local'&&Object.values(state.meses).length&&[...Array(12)].some((_,k)=>calc(k+1).lanc)){const b=ultBkp(state.ano),dias=b?(Date.now()-new Date(b))/864e5:1e9;
+    if(dias>7)out.push({n:'info',t:b?`O último backup de ${state.ano} foi baixado em ${fdata(new Date(b))}. Baixe um novo para guardar as alterações fora deste navegador.`:`Os dados de ${state.ano} estão só neste navegador. Baixe o backup (.json) ou exporte a planilha para guardar uma cópia.`})}
+  return out;
+}
+const svg=$('#chartSvg');
+function nice(x){const p=10**Math.floor(Math.log10(x||1)),f=x/p;return(f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p}
+function draw(){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!chartRows.length)return;
+  const nar=W<520,pl=nar?6:64,pr=6,pt=22,pb=26,iw=W-pl-pr,ih=H-pt-pb;
+  const mx=Math.max(1,...chartRows.map(r=>Math.max(r.c.D,r.c.E))),st=nice(mx/4),top=Math.ceil(mx/st)*st,y=v=>pt+ih-v/top*ih,bw=iw/12,w=Math.min(bw*.64,58);
+  let g='';for(let v=0;v<=top+1e-6;v+=st)g+=`<line class=gl x1=${pl} x2=${W-pr} y1=${y(v)} y2=${y(v)}></line>`+(nar?'':`<text class=ax x=${pl-8} y=${y(v)+4} text-anchor=end>${esc(mil(v))}</text>`);
+  chartRows.forEach((r,k)=>{const cx=pl+bw*k+bw/2,x=cx-w/2,tt=`${MES[k]}: contribuição ${brl(r.c.D)}, retido ${brl(r.c.E)}, a recolher ${brl(r.c.R)}`;
+    if(r.c.lanc){const e=Math.min(r.c.E,r.c.D),rr=Math.max(0,r.c.R);g+=`<rect data-mes=${r.i} class=bE x=${x} y=${y(e)} width=${w} height=${Math.max(0,y(0)-y(e))}><title>${esc(tt)}</title></rect><rect data-mes=${r.i} class=bR x=${x} y=${y(e+rr)} width=${w} height=${Math.max(0,y(e)-y(e+rr))}><title>${esc(tt)}</title></rect>`;if(!nar&&bw>44)g+=`<text class=vl x=${cx} y=${y(e+rr)-6} text-anchor=middle>${esc(Math.round(r.c.D/1000))}</text>`}
+    else g+=`<rect data-mes=${r.i} class=bP x=${x} y=${y(0)-16} width=${w} height=16><title>${MES[k]}: sem apuração</title></rect>`;
+    g+=`<text class=ax x=${cx} y=${H-7} text-anchor=middle>${nar?MES[k][0]:MES[k].slice(0,3)}</text>`});
+  if(!nar)g+=`<text class=ax x=${pl} y=12>R$ mil</text>`;
+  svg.innerHTML=g;
+}
+const ro=new ResizeObserver(draw);ro.observe(svg);
+svg.addEventListener('click',e=>{const m=e.target.closest('[data-mes]');if(m){ui.mes=+m.dataset.mes;gravarPref();ir('apuracao')}});
+$('#pTab').addEventListener('click',e=>{const tr=e.target.closest('tr[data-mes]');if(tr){ui.mes=+tr.dataset.mes;gravarPref();ir('apuracao')}});
+$('#pTab').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.closest('tr[data-mes]')?.click()});
+document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(!g)return;const v=g.dataset.go;if(v==='xlsx')exportarExcel();else if(v==='json')baixarBackup();else if(v.startsWith('rel-')){ui.rel={tipo:v.slice(4),mes:ui.mes};ir('relatorios')}else ir(v)});
+
+/* ---------- apuração mensal ---------- */
+function inp(f,k,val,src,j,lab){return`<input class="in${src?' imp':''}" inputmode="decimal" autocomplete="off" data-f="${f}" data-k="${esc(k)}"${j!==undefined?` data-j="${j}"`:''} value="${val?num(val):''}" placeholder="0,00" aria-label="${esc(lab)}"${src?` title="${esc('Origem: '+src)}"`:''}>`}
+function renderApuracao(){
+  const i=ui.mes,m=M(i),c=calc(i),v=venc(state.ano,i),nm=MES[i-1];
+  const chips=MES.map((n,k)=>{const cc=calc(k+1),pg=state.meses[k+1]?.pago;return`<button class="chip${k+1===i?' on':''}" data-mes="${k+1}" aria-pressed="${k+1===i}"><span class="dot ${cc.lanc?(pg?'pg':'ok'):''}"></span>${n.slice(0,3)}</button>`}).join('');
+  const bloco=b=>{const cs=state.contas.filter(x=>x.b===b.id);return`<div class="blk${b.sg<0?' neg':''}"><div class="bh"><span class="tag">${b.id}</span><h3>${b.nome}</h3><span class="sg">${b.txt}</span></div><table class="lin"><tbody>${cs.map(x=>`<tr><td class="cod">${esc(x.cod)}</td><td>${esc(x.tit)}<small>${esc(x.uo)}</small></td><td class="vv">${inp('v',x.id,m.v[x.id],m.src['v:'+x.id],undefined,x.tit)}</td></tr>`).join('')||'<tr><td colspan=3 class=mute>Nenhuma conta neste bloco — inclua em Parâmetros.</td></tr>'}</tbody><tfoot><tr><td colspan=2>Subtotal ${b.id}</td><td class="num" data-o="${b.id}">${num(c[b.id])}</td></tr></tfoot></table></div>`};
+  const np=Math.min(12,Math.max(3,m.np||3,...state.fontes.map(f=>(m.daf[f.s]||[]).length)));
+  const daf=`<div class="blk"><div class="bh"><span class="tag">E</span><h3>PASEP retido na fonte — DAF/STN</h3><span class="sg">Lei 9.715/1998, art. 2º, § 6º · uma coluna por crédito do mês</span></div>
+  <div class="scroll"><table class="daf"><thead><tr><th>Fonte</th>${[...Array(np)].map((_,j)=>`<th>Parcela ${j+1}</th>`).join('')}<th>Total</th></tr></thead><tbody>${state.fontes.map(f=>`<tr><td class="f"><b>${esc(f.s)}</b><small>${esc(f.d)}</small></td>${[...Array(np)].map((_,j)=>`<td>${inp('daf',f.s,(m.daf[f.s]||[])[j],m.src[`daf:${f.s}:${j}`],j,f.s+' parcela '+(j+1))}</td>`).join('')}<td class="num" data-o="F:${esc(f.s)}">${num(c.porF[f.s])}</td></tr>`).join('')}</tbody><tfoot><tr><td>Total E</td>${[...Array(np)].map((_,j)=>`<td class="r" data-o="P:${j}"></td>`).join('')}<td class="num" data-o="E">${num(c.E)}</td></tr></tfoot></table></div>
+  <div class="acts" style="margin-top:10px">${np<12?'<button data-a="parcela">+ Parcela</button>':''}<button data-a="ipi">Trazer PASEP do IPI-Exportação</button></div></div>`;
+  $('#apuBox').innerHTML=`<div class="mesbar scroll" role="group" aria-label="Mês">${chips}</div>
+  <div class="apu"><div>
+    <h1>Apuração de ${nm.toLowerCase()}/${state.ano}</h1>
+    <p class="lead">C = (A1 + A2) − (B1 + B2 + B3) · D = C × ${String(state.ent.aliq).replace('.',',')}% · a recolher = D − E. Células amarelas recebem lançamentos; a barra verde à esquerda indica valor vindo de PDF ou planilha (passe o mouse para ver a origem).</p>
+    ${bloco(BLOCOS[0])}${bloco(BLOCOS[1])}<div class="totline"><span>Total A = A1 + A2 (receitas tributáveis)</span><span class="num" data-o="A">${num(c.A)}</span></div>
+    ${bloco(BLOCOS[2])}${bloco(BLOCOS[3])}${bloco(BLOCOS[4])}<div class="totline" style="background:var(--ded);color:var(--brick)"><span>Total B = B1 + B2 + B3 (deduções)</span><span class="num" data-o="B">${num(c.B)}</span></div>
+    ${daf}
+    ${concHTML(i)}
+    <label>Observações do mês<textarea data-f="obs" rows="3">${esc(m.obs)}</textarea></label>
+    <div class="acts"><button data-go="importar">Importar PDF deste mês</button><button data-a="memoria">Visualizar e imprimir a memória</button><button class="danger" data-a="limpar">Limpar mês</button></div>
+  </div>
+  <aside class="sint" aria-label="Síntese do cálculo"><h2>Síntese — ${nm.toLowerCase()}/${state.ano}</h2>
+    <dl><div><dt>A · Receitas tributáveis</dt><dd data-o="A"></dd></div><div><dt>B · Deduções</dt><dd data-o="B"></dd></div><div class="t"><dt>C · Base de cálculo</dt><dd data-o="C"></dd></div><div><dt>D · Contribuição (${String(state.ent.aliq).replace('.',',')}%)</dt><dd data-o="D"></dd></div><div><dt>E · Retido no DAF/STN</dt><dd data-o="E"></dd></div></dl>
+    <div class="darf"><span>PASEP a recolher (D − E)</span><strong data-o="R"></strong><small>DARF código ${esc(state.ent.darf)} · vence em ${fdata(v)}</small></div>
+    <label>DARF pago em<input type="date" data-f="pago" value="${esc(m.pago)}"></label>
+  </aside></div>`;
+  atualizar();
+}
+function atualizar(){
+  const i=ui.mes,c=calc(i),m=M(i);
+  for(const el of $$('#apuBox [data-o]')){const k=el.dataset.o;let v;
+    if(k.startsWith('F:'))v=c.porF[k.slice(2)];else if(k.startsWith('P:')){const j=+k.slice(2);v=state.fontes.reduce((a,f)=>a+(+(m.daf[f.s]||[])[j]||0),0)}else v=c[k];
+    el.textContent=k==='R'?brl(v):num(v);}
+  const ch=$(`#apuBox .chip[data-mes="${i}"] .dot`);if(ch)ch.className='dot '+(c.lanc?(m.pago?'pg':'ok'):'');
+}
+const apu=$('#apuBox');
+apu.addEventListener('input',e=>{const t=e.target,m=M(ui.mes);
+  if(t.dataset.f==='v'){m.v[t.dataset.k]=r2(parseBR(t.value));delete m.src['v:'+t.dataset.k];t.classList.remove('imp')}
+  else if(t.dataset.f==='daf'){const a=m.daf[t.dataset.k]||=[],j=+t.dataset.j;while(a.length<j)a.push(0);a[j]=r2(parseBR(t.value));while(a.length&&!a[a.length-1])a.pop();delete m.src[`daf:${t.dataset.k}:${j}`];t.classList.remove('imp')}
+  else if(t.dataset.f==='obs')m.obs=t.value;else return;
+  atualizar();salvar()});
+apu.addEventListener('change',e=>{const t=e.target;if(t.dataset.f==='pago'){M(ui.mes).pago=t.value;atualizar();salvar()}});
+apu.addEventListener('focusout',e=>{const t=e.target;if(t.classList?.contains('in')){const n=parseBR(t.value);t.value=n?num(n):''}});
+apu.addEventListener('focusin',e=>{if(e.target.classList?.contains('in'))e.target.select()});
+apu.addEventListener('click',async e=>{
+  const ch=e.target.closest('.chip');if(ch){ui.mes=+ch.dataset.mes;gravarPref();renderApuracao();return}
+  const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;const m=M(ui.mes);
+  if(a==='parcela'){m.np=Math.min(12,Math.max(3,m.np||3,...state.fontes.map(f=>(m.daf[f.s]||[]).length))+1);salvar();renderApuracao()}
+  if(a==='ipi'){const b=+state.ipi[ui.mes]||0;if(!b)return toast('Informe antes o valor bruto do IPI-Exportação deste mês na aba IPI-Exportação.');const u=marcoUndo();m.daf.IPI=[ipiCalc(b)];m.src['daf:IPI:0']='memória do IPI-Exportação';salvar();renderApuracao();toast(`IPI: ${brl(ipiCalc(b))} lançado na parcela 1.`,u)}
+  if(a==='memoria'){ui.rel={tipo:'mes',mes:ui.mes};ir('relatorios')}
+  if(a==='limpar'){if(!await perguntar(`Limpar ${MES[ui.mes-1].toLowerCase()}/${state.ano}?`,'<p>Apaga os valores das contas, as parcelas do DAF, a observação e a data de pagamento deste mês. Você poderá desfazer logo em seguida.</p>','Limpar mês'))return;const u=marcoUndo();delete state.meses[ui.mes];salvar();renderApuracao();toast('Mês limpo.',u)}
+});
+
+/* ---------- conferência DAF × receita contabilizada ---------- */
+function concMes(i){
+  const m=state.meses[i];if(!m||(!m.dafRes&&!m.rec))return null;
+  const D=m.dafRes||{},R=m.rec||{},E=state.ent,k=(1-(+E.fundeb||0)/100)*(1-(+E.aliq||0)/100),rows=[];
+  for(const c of state.conc||[]){const sg=normTxt(c.daf).trim();if(!sg)continue;
+    const F=D[sg]||Object.values(D).find(f=>f.cod.startsWith(sg));
+    const vd=F?(c.modo==='liq'?r2(F.cred-F.deb):c.modo==='ipi'?r2(F.cred/k):r2(F.cred)):null;
+    const n=normCod(c.cod),vr=m.rec&&n&&(n in R)?r2(R[n]):(m.rec?0:null);
+    if(vd==null&&!vr)continue;rows.push({c,vd,vr,dif:vd!=null&&vr!=null?r2(vr-vd):null})}
+  let fund=null;
+  if(m.dafRes){const daf=r2(Object.values(D).reduce((a,f)=>a+(+f.fundeb||0),0)),ipi=r2((+state.ipi[i]||0)*(+E.fundeb||0)/100);
+    const fora=r2(String(E.fundebFora||'').split(';').map(x=>normCod(x)).filter(Boolean).reduce((a,n)=>a+(+R[n]||0)*(+E.fundeb||0)/100,0));
+    const nd=normCod(E.dedFundeb),vr=m.rec&&nd?(nd in R?r2(Math.abs(R[nd])):0):null,esp=r2(daf+ipi+fora);
+    if(daf||vr)fund={daf,ipi,fora,esp,vr,dif:vr!=null?r2(vr-esp):null}}
+  return{rows,fund,temDaf:!!m.dafRes,temRec:!!m.rec,dafArq:m.dafArq||'',recArq:m.recArq||''};
+}
+function concHTML(i){
+  const k=concMes(i),hd=`<div class="blk"><div class="bh"><span class="tag">✓</span><h3>Conferência — DAF × receita contabilizada</h3><span class="sg">não altera o cálculo</span></div>`;
+  if(!k)return hd+`<p class="note">Importe o DAF e o Comparativo da Receita deste mês para conferir se cada transferência foi contabilizada pelo valor bruto — a base do PASEP depende disso.</p></div>`;
+  const st=d=>d==null?'<span class="mute">—</span>':Math.abs(d)<=TOL?'<span class="okc">confere</span>':`<span class="warn">${num(d)}</span>`,E=state.ent;
+  const tr=k.rows.map(r=>`<tr${r.dif!=null&&Math.abs(r.dif)>TOL?' class="dif"':''}><td><b>${esc(r.c.daf)}</b> · ${esc(r.c.d)}<small>receita ${esc(r.c.cod)}${r.c.modo==='ipi'?' · DAF: bruto reconstituído do crédito líquido':r.c.modo==='liq'?' · DAF: crédito − débitos do fundo':''}</small></td><td class=r>${r.vd==null?'—':num(r.vd)}</td><td class=r>${r.vr==null?'—':num(r.vr)}</td><td class=r>${st(r.dif)}</td></tr>`).join('');
+  const f=k.fund,fr=f?`<tr${f.dif!=null&&Math.abs(f.dif)>TOL?' class="dif"':''}><td><b>FUNDEB</b> · dedução da receita<small>DAF ${num(f.daf)} + IPI-Exp. ${num(f.ipi)} + fora do DAF ${num(f.fora)} · receita ${esc(E.dedFundeb)}</small></td><td class=r>${num(f.esp)}</td><td class=r>${f.vr==null?'—':num(f.vr)}</td><td class=r>${st(f.dif)}</td></tr>`:'';
+  const falta=[!k.temDaf&&'o DAF',!k.temRec&&'o Comparativo da Receita'].filter(Boolean);
+  return hd+`<div class="scroll"><table class="conc"><thead><tr><th>Transferência</th><th>Crédito no DAF</th><th>Receita no mês</th><th>Diferença</th></tr></thead><tbody>${tr+fr||'<tr><td colspan=4 class=mute>Nenhuma transferência ligada nos Parâmetros apareceu nos relatórios do mês.</td></tr>'}</tbody></table></div>
+  <p class="note">${falta.length?`Falta importar ${falta.join(' e ')} deste mês para completar a conferência. `:''}${k.dafArq?`DAF: ${esc(k.dafArq)}. `:''}${k.recArq?`Receita: ${esc(k.recArq)}.`:''}</p></div>`;
+}
+
+/* ---------- IPI-Exportação ---------- */
+function renderIPI(){
+  const f=state.ent.fundeb,al=state.ent.aliq;let T={b:0,fu:0,ba:0,p:0,r:0};
+  const rows=MES.map((n,k)=>{const i=k+1,b=+state.ipi[i]||0,fu=r2(b*f/100),ba=r2(b-fu),p=ipiCalc(b),r=calc(i).porF.IPI||0,d=r2(r-p);if(b){T.b+=b;T.fu+=fu;T.ba+=ba;T.p+=p}T.r+=r;
+    return`<tr><td><b>${n}</b></td><td style="width:180px"><input class="in" inputmode="decimal" data-ipi="${i}" value="${b?num(b):''}" placeholder="0,00" aria-label="Valor bruto IPI ${n}"></td><td class=r>${b?num(fu):'—'}</td><td class=r>${b?num(ba):'—'}</td><td class=r><b>${b?num(p):'—'}</b></td><td class=r>${r?num(r):'—'}</td><td class="r${Math.abs(d)>0.05&&b?' warn':''}">${b||r?num(d):'—'}</td><td>${b?`<button data-lanca="${i}" style="min-height:36px;padding:0 10px">Lançar no DAF</button>`:''}</td></tr>`}).join('');
+  $('#ipiBox').innerHTML=`<h1>IPI-Exportação: memória de cálculo</h1>
+  <p class="lead">O FUNDEB retém ${f}% do valor bruto; o PASEP de ${al}% incide sobre o que sobra. A coluna “Retido no DAF” vem da apuração do mês, para conferir o que o Tesouro efetivamente reteve. “Lançar no DAF” grava o valor calculado na parcela 1 da fonte IPI.</p>
+  <div class="sheet"><div class="scroll"><table class="ledger" style="cursor:default"><thead><tr><th>Mês</th><th class=r>Valor bruto</th><th class=r>FUNDEB ${f}%</th><th class=r>Base PASEP</th><th class=r>PASEP ${al}%</th><th class=r>Retido no DAF</th><th class=r>Diferença</th><th></th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td>Total</td><td class=r>${num(T.b)}</td><td class=r>${num(T.fu)}</td><td class=r>${num(T.ba)}</td><td class=r>${num(T.p)}</td><td class=r>${num(T.r)}</td><td class=r>${num(T.r-T.p)}</td><td></td></tr></tfoot></table></div>
+  <p class="note">Base constitucional: art. 159, II e § 3º, da Constituição; LC 61/1989. Diferenças em vermelho indicam retenção diferente do cálculo sobre a base líquida do FUNDEB. O DAF do Banco do Brasil credita o IPI-Exportação já líquido do FUNDEB e do PASEP (bruto × 80% × 99%); o leitor de PDF reconstitui o bruto a partir desse crédito.</p><div class="acts"><button data-go="importar">Importar repasse de IPI (PDF)</button><button data-go="rel-ipi">Visualizar e imprimir esta memória</button></div></div>`;
+}
+$('#ipiBox').addEventListener('change',e=>{const t=e.target;if(t.dataset.ipi){state.ipi[t.dataset.ipi]=r2(parseBR(t.value));salvar();keepFocus($('#ipiBox'),renderIPI)}});
+$('#ipiBox').addEventListener('click',e=>{const b=e.target.closest('[data-lanca]');if(!b)return;const i=+b.dataset.lanca,m=M(i),u=marcoUndo();m.daf.IPI=[ipiCalc(+state.ipi[i])];m.src['daf:IPI:0']='memória do IPI-Exportação';salvar();renderIPI();toast(`${MES[i-1]}: ${brl(m.daf.IPI[0])} lançado no DAF (IPI).`,u)});
+
+/* ---------- leitura de PDF ---------- */
+const RXM=/(\(?-?(?:R\$\s?)?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}\)?)(\s?[CD](?![A-Za-z]))?/g;
+function moneys(L){const out=[];RXM.lastIndex=0;let m;while(m=RXM.exec(L.text)){const raw=m[1],n=+raw.replace(/[^\d,]/g,'').replace(',','.');const endI=m.index+raw.length-1;out.push({i:m.index,abs:n,v:/^\(|-/.test(raw)?-n:n,cd:(m[2]||'').trim(),x2:xAt(L,endI)})}return out}
+function xAt(L,idx){for(const s of L.segs)if(idx>=s.a&&idx<s.b)return s.x+(idx-s.a+1)/Math.max(1,s.b-s.a)*(s.x2-s.x);return L.segs.length?L.segs[L.segs.length-1].x2:0}
+async function abrirPDF(buf){await need('pdf');return pdfjsLib.getDocument({data:new Uint8Array(buf),isEvalSupported:false,disableFontFace:true}).promise}
+async function linhasPDF(pdf,prog){
+  const lines=[];
+  for(let p=1;p<=pdf.numPages;p++){
+    prog?.(p,pdf.numPages);
+    const tc=await(await pdf.getPage(p)).getTextContent();
+    const its=tc.items.filter(i=>i.str&&i.str.trim()).map(i=>({x:i.transform[4],y:i.transform[5],w:i.width||i.str.length*5,h:Math.abs(i.transform[3])||10,s:i.str}));
+    its.sort((a,b)=>b.y-a.y||a.x-b.x);
+    const rows=[];for(const it of its){const r=rows[rows.length-1];if(r&&Math.abs(r.y-it.y)<=Math.max(2,it.h*.45))r.items.push(it);else rows.push({y:it.y,items:[it]})}
+    for(const r of rows){r.items.sort((a,b)=>a.x-b.x);let text='',end=null;const segs=[];
+      for(const it of r.items){if(end!==null){const cw=it.w/Math.max(1,it.s.length)||5,gap=it.x-end;text+=gap>cw*2.2?'   ':gap>cw*.25?' ':''}const a=text.length;text+=it.s;segs.push({a,b:text.length,x:it.x,x2:it.x+it.w});end=it.x+it.w}
+      lines.push({p,y:r.y,text,segs})}
+  }
+  return lines;
+}
+function rxFontes(){return state.fontes.map(f=>{const kws=String(f.kw||'').split(';').map(s=>normTxt(s).trim()).filter(Boolean);return{s:f.s,kws:kws.map(k=>({k,re:new RegExp('(^|[^A-Z0-9])'+k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![A-Z0-9])')}))}})}
+function acharFonte(t,rx){let best=null;for(const f of rx)for(const k of f.kws)if(k.re.test(t)&&(!best||k.k.length>best.len))best={s:f.s,len:k.k.length};return best?.s||null}
+const RXC=/^\s*(\d{1,4}(?:[.\-]\d{1,3}){3,}|\d{9,20})(?=\s|$)/;
+const RXMES=/^\s*(JANEIRO|FEVEREIRO|MARCO|ABRIL|MAIO|JUNHO|JULHO|AGOSTO|SETEMBRO|OUTUBRO|NOVEMBRO|DEZEMBRO)\b/;
+function detectarTipo(lines){
+  const T=normTxt(lines.map(l=>l.text).join('\n'));
+  const pasep=lines.filter(l=>/PASEP/.test(normTxt(l.text))&&moneys(l).length).length;
+  const cods=lines.filter(l=>RXC.test(l.text)&&moneys(l).length).length;
+  const meses=lines.filter(l=>RXMES.test(normTxt(l.text))&&moneys(l).length).length;
+  if(pasep&&(/DISTRIBUI|ARRECADA|BENEFICI|FPM|DAF/.test(T))&&pasep>=cods/4)return'DAF';
+  if(meses>=2&&/IPI/.test(T)&&/EXPORTA/.test(T)&&cods<2)return'IPI';
+  if(cods>=2&&/RECEITA/.test(T))return'RECEITA';
+  if(pasep)return'DAF';return'?';
+}
+/* DAF do Banco do Brasil: cabeçalho de fundo ("FPM - FUNDO DE ...") sem data nem valor; linhas com data no início;
+   bloco "TOTAL POR PARCELA / NATUREZA" repete as parcelas e é ignorado; o IPI-Exportação (IPM) vem creditado líquido. */
+function parseDAF(lines){
+  const rx=rxFontes(),itens=[],cred=[],fundos={};let fundo=null,data=null,resumo=false,periodo=null;
+  const RXD=/^\s*(\d{2})[.\/-](\d{2})[.\/-](\d{4})(?!\d)/;
+  const CAB=/^(DEMONSTRATIVO|DISTRIBUICAO DA ARRECADACAO|BENEFICIARIO|PERIODO\s*:|PAGINA\s+\d|DATA\s+PARCELA|BANCO DO BRASIL)/;
+  const NAOFUNDO=/PARCELA|PARC |DEDUC|DESCONTO|CREDITO|DEBITO|TOTAL|SALDO|BLOQUEIO|RESUMO|ACUMULAD|PASEP|RETENC|ORIGEM/;
+  for(const L of lines){
+    const t=normTxt(L.text).trim(),mon=moneys(L),md=t.match(RXD);
+    if(!periodo){const pm=t.match(/PERIODO\s*:?\s*(\d{2})[.\/](\d{2})[.\/](\d{4})\s*(?:ATE|A|-)\s*(\d{2})[.\/](\d{2})[.\/](\d{4})/);if(pm)periodo={ini:`${pm[1]}/${pm[2]}/${pm[3]}`,fim:`${pm[4]}/${pm[5]}/${pm[6]}`,m1:+pm[2],a1:+pm[3],m2:+pm[5],a2:+pm[6]}}
+    if(!t||CAB.test(t))continue;
+    if(!mon.length&&!md){
+      if(/TOTAL DISTRIBUIDO/.test(t)){fundo=null;resumo=true;continue}
+      if(/TOTAL POR|POR NATUREZA|RESUMO/.test(t)){resumo=true;continue}
+      const f=acharFonte(t,rx);
+      if(/^[A-Z][A-Z0-9]{1,5}\s*[-–]\s*\S/.test(t)||(f&&!NAOFUNDO.test(t))){const cod=(t.match(/^([A-Z][A-Z0-9]{1,5})\s*[-–]/)||[])[1]||f||t.slice(0,6);
+        fundo={s:f,txt:L.text.trim(),cod};fundos[cod]||={cod,txt:L.text.trim(),s:f,cred:null,deb:null,fundeb:null,somaC:0,somaD:0,fundebL:0,pasep:0};resumo=false;data=null}
+      continue}
+    if(md)data={s:`${md[1]}/${md[2]}/${md[3]}`,m:+md[2],a:+md[3]};
+    const F=fundo?fundos[fundo.cod]:null;
+    if(resumo){if(F&&mon.length){const v=mon[mon.length-1].abs;if(/CREDITO FUNDO/.test(t))F.cred=v;else if(/DEBITO FUNDO/.test(t))F.deb=v;else if(/DEDUCAO FUNDEB/.test(t))F.fundeb=v}continue}
+    if(/TOTAL|SALDO|(DEBITO|CREDITO) (FUNDO|BENEF)/.test(t))continue;
+    if(F&&mon.length){const mm=mon[mon.length-1];if(mm.cd==='D')F.somaD+=mm.abs;else F.somaC+=mm.abs;if(/DEDUCAO FUNDEB/.test(t))F.fundebL+=mm.abs}
+    if(/PASEP/.test(t)){
+      const dt=md?data:(pdata(t)||data),mm=mon.find(x=>x.cd==='D')||mon[mon.length-1],f=fundo?.s||acharFonte(t,rx);
+      itens.push({ok:!!f,data:dt?.s||'',mes:dt?.m||null,ano:dt?.a||null,fonte:f||'OUT',fundoTxt:fundo?.txt||'',valor:r2(mm.abs),linha:L.text.trim(),p:L.p});
+      if(F)F.pasep+=mm.abs;
+      continue}
+    if(fundo?.s==='IPI'){const c=mon.find(x=>x.cd!=='D');if(c)cred.push({data:data?.s||'',mes:data?.m||null,ano:data?.a||null,v:c.abs,linha:L.text.trim(),p:L.p,fundoTxt:fundo.txt})}
+  }
+  const res={};for(const F of Object.values(fundos))res[F.cod]={cod:F.cod,txt:F.txt,cred:r2(F.cred??F.somaC),deb:r2(F.deb??F.somaD),fundeb:r2(F.fundeb??F.fundebL),pasep:r2(F.pasep)};
+  const E=state.ent,k=(1-(+E.fundeb||0)/100)*(1-(+E.aliq||0)/100);let ipi=[];
+  if(cred.length){
+    if(itens.some(i=>i.fonte==='IPI'))ipi=cred.map(c=>({mes:c.mes,ano:c.ano,v:c.v,linha:c.linha}));
+    else for(const c of cred){const b=r2(c.v/k),p=ipiCalc(b);ipi.push({mes:c.mes,ano:c.ano,v:b,liq:c.v,linha:c.linha});
+      itens.push({ok:true,calc:true,data:c.data,mes:c.mes,ano:c.ano,fonte:'IPI',fundoTxt:c.fundoTxt,valor:p,linha:`${c.linha} — crédito líquido do FUNDEB e do PASEP. Bruto = ${num(c.v)} ÷ ${String(+k.toFixed(4)).replace('.',',')} = ${num(b)}; PASEP = ${num(b)} × ${100-(+E.fundeb||0)}% × ${String(E.aliq).replace('.',',')}% = ${num(p)}`,p:c.p})}
+  }
+  for(const it of itens)if(it.ano&&it.ano!==state.ano)it.ok=false;
+  const mesPer=periodo&&periodo.m1===periodo.m2&&periodo.a1===periodo.a2?periodo.m1:null;
+  return{itens,ipi,fundos:res,periodo,mesPer};
+}
+/* repasse de IPI-Exportação por mês (Portal da Transparência MS) */
+function parseIPI(lines){
+  const T=normTxt(lines.map(l=>l.text).join('\n')),MESN=MESU.map(normTxt),rows=[];let tot=null;
+  for(const L of lines){const t=normTxt(L.text),mon=moneys(L);if(!mon.length)continue;const m=t.match(RXMES);
+    if(m){const i=MESN.indexOf(m[1])+1,d=(t.match(/DIA\s*(\d{1,2})/)||[])[1],v=mon[mon.length-1].abs,r=rows.find(x=>x.mes===i);
+      if(r){r.valor=r2(r.valor+v);r.linha+=' | '+L.text.trim()}else rows.push({mes:i,dia:d?+d:null,valor:r2(v),ok:true,linha:L.text.trim(),p:L.p})}
+    else if(/^\s*TOTAL\b/.test(t))tot=mon[mon.length-1].abs}
+  const a=T.match(/EXERCICIO\s*:?\s*(\d{4})/),anoDoc=a?+a[1]:null;
+  if(anoDoc&&anoDoc!==state.ano)rows.forEach(r=>r.ok=false);
+  rows.sort((x,y)=>x.mes-y.mes);
+  return{rows,tot,anoDoc};
+}
+function detectarMes(lines){
+  const T=normTxt(lines.slice(0,120).map(l=>l.text).join(' '));let m;
+  if(m=T.match(/\d{2}\/(\d{2})\/(\d{4})\s*(?:A|ATE|-)\s*\d{2}\/(\d{2})\/(\d{4})/))return{mes:+m[3],ano:+m[4]};
+  const rxm=new RegExp('('+MESU.map(normTxt).join('|')+')\\s*(?:DE\\s*|\\/\\s*)?(\\d{4})');
+  if(m=T.match(rxm))return{mes:MESU.map(normTxt).indexOf(m[1])+1,ano:+m[2]};
+  if(m=T.match(/(?:MES|COMPETENCIA|PERIODO)\s*:?\s*(\d{1,2})\s*\/\s*(\d{4})/))return{mes:+m[1],ano:+m[2]};
+  if(m=T.match(new RegExp('('+MESU.map(normTxt).join('|')+')')))return{mes:MESU.map(normTxt).indexOf(m[1])+1,ano:null};
+  return{mes:null,ano:null};
+}
+function parseReceita(lines){
+  const cands=[];let tot=null;
+  for(const L of lines){const m=L.text.match(RXC);if(!m){if(/^\s*TOTAL\b/.test(normTxt(L.text))){const mon=moneys(L);if(mon.length)tot={mon,L}}continue}const mon=moneys(L).filter(x=>x.i>=m[0].length);if(!mon.length)continue;cands.push({cod:m[1],n:normCod(m[1]),mon,L})}
+  const xs=cands.flatMap(c=>c.mon.map(m=>m.x2)).sort((a,b)=>a-b),cols=[];
+  for(const x of xs){const c=cols[cols.length-1];if(c&&x-c.max<=14){c.max=x;c.s+=x;c.n++}else cols.push({min:x,max:x,s:x,n:1})}
+  const minN=Math.max(1,Math.floor(cands.length*.15));
+  const cl=cols.filter(c=>c.n>=minN).map(c=>({x:c.s/c.n,n:c.n,label:''}));
+  const HK=/PREVIS|ORCAD|ARRECAD|REALIZ|NO MES|DO MES|ATE O|ACUMUL|PERIODO|DIFEREN|SALDO|ATUALIZ|INICIAL|EXECUT|MES/g;
+  const TIT=/COMPARATIVO|DEMONSTRATIVO|RELATORIO|BALANCETE|PAGINA|\d{2}\/\d{2}\/\d{4}/,hdr=[];lines.forEach((L,k)=>{const tt=normTxt(L.text);if((tt.match(HK)||[]).length>=2&&!TIT.test(tt)&&!moneys(L).length){hdr.push(L);const nx=lines[k+1];if(nx&&nx.p===L.p&&L.y-nx.y<16&&!moneys(nx).length&&!RXC.test(nx.text)&&!TIT.test(normTxt(nx.text)))hdr.push(nx)}});
+  for(const c of cl){const parts=[];for(const H of hdr){let best=null,bd=1e9;for(const s of H.segs){const d=Math.min(Math.abs(s.x2-c.x),Math.abs((s.x+s.x2)/2-(c.x-28)));if(d<bd){bd=d;best=s}}if(best&&bd<55){const tx=H.text.slice(best.a,best.b).trim();if(tx&&!parts.includes(tx))parts.push(tx)}}c.label=parts.slice(0,3).join(' ')}
+  const sc=l=>{l=normTxt(l);if(!l)return 1;const prev=/PREVIS|ORCAD|ATUAL|INICIAL|DIFEREN|SALDO|A ARRECADAR|A REALIZAR|%/.test(l);if(/ACUM|\bATE\b|NO ANO|DO ANO|TOTAL/.test(l))return 0;if(/\bMES\b|PERIODO|MENSAL/.test(l))return prev?0:3;if(prev)return 0;if(/ARRECAD|REALIZ|EXECUT/.test(l))return 2;return 1};
+  let def=0,bs=-1;cl.forEach((c,k)=>{const s=sc(c.label);if(s>bs){bs=s;def=k}});
+  if(bs<=1&&cl.length>=2&&!cl.some(c=>c.label))def=1;
+  return{cands,cols:cl,col:def,certa:bs>=3,tot,ipiRecOk:true};
+}
+function resolverReceita(job){
+  const cx=job.cols[job.col]?.x;
+  job.res=state.contas.map(c=>{
+    const base={id:c.id,ok:false,valor:null,linha:'',nota:''};
+    if(c.pdf===false)return{...base,nota:'Conta marcada para não ler do PDF (Parâmetros)'};
+    const t=normCod(c.cod);if(!t)return{...base,nota:'Conta sem código'};
+    let hits=job.cands.filter(x=>x.n===t),nota='';
+    if(!hits.length){const k=job.cands.filter(x=>x.n.startsWith(t)&&x.n.length>t.length);if(k.length){const mn=Math.min(...k.map(x=>x.n.length));hits=k.filter(x=>x.n.length===mn);nota=`Soma de ${hits.length} linha(s) de nível inferior — confira`}}
+    if(!hits.length)return{...base,nota:'Não encontrada no PDF — valor atual mantido'};
+    if(hits.length>1&&!nota){const vs=new Set(hits.map(h=>h.mon.find(m=>Math.abs(m.x2-cx)<=16)?.abs));if(vs.size>1)nota=`${hits.length} ocorrências com valores diferentes; usada a primeira (pág. ${hits[0].L.p})`;hits=[hits[0]]}
+    let v=0,any=false;for(const h of hits){const mm=h.mon.find(m=>Math.abs(m.x2-cx)<=16);if(mm){v+=mm.abs;any=true}}
+    return{id:c.id,ok:any,valor:any?r2(v):null,linha:hits.map(h=>h.L.text.trim()).join(' | '),p:hits[0].L.p,nota:any?nota:'Sem valor na coluna escolhida'};
+  });
+  const val=n=>{const h=job.cands.find(x=>x.n===n),mm=h?.mon.find(m=>Math.abs(m.x2-cx)<=16);return mm?mm.abs:null};
+  const tv=job.tot?.mon.find(m=>Math.abs(m.x2-cx)<=16)?.abs,v1=val('1'),v2=val('2')||0,v9=val('9')||0;
+  job.conf=tv!=null&&v1!=null?{tot:tv,v1,v2,v9,ok:Math.abs(tv-(v1+v2-v9))<0.015}:null;
+  const ic=normCod(state.ent.ipiCod);job.ipiRec=ic?val(ic):null;
+  const all={};for(const h of job.cands){if(h.n in all)continue;const mm=h.mon.find(m=>Math.abs(m.x2-cx)<=16);if(mm)all[h.n]=r2(mm.v)}job.recAll=all;
+  const b1=state.contas.filter(c=>c.b==='B1').map(c=>normCod(c.cod)).filter(Boolean),vis=new Set();
+  job.convFora=job.cands.filter(h=>{if(vis.has(h.n))return false;vis.add(h.n);return all[h.n]&&/^(17|24)/.test(h.n)&&/CONVENIO/.test(normTxt(h.L.text))&&!b1.some(b=>h.n.startsWith(b)||b.startsWith(h.n))}).map(h=>({cod:h.cod,txt:h.L.text.trim(),v:all[h.n]}));
+}
+async function processar(file){
+  const job={id:++jobSeq,nome:file.name,status:'lendo',msg:'Abrindo…',tipo:null,mesDest:'data',modo:'sub',ipiOk:true};jobs.unshift(job);renderJobs();
+  try{
+    if(/\.xlsx$/i.test(file.name)){job.msg='Lendo planilha…';renderJobs();job.tipo='XLSX';job.x=await lerXLSX(file);job.status='pronto';renderJobs();return}
+    const pdf=await abrirPDF(await file.arrayBuffer());job._pdf=pdf;job.paginas=pdf.numPages;
+    job.linhas=await linhasPDF(pdf,(p,n)=>{job.msg=`Lendo página ${p} de ${n}…`;renderJobs()});
+    job.texto=job.linhas.map(l=>`[p${l.p}] ${l.text}`).join('\n');
+    const dm=detectarMes(job.linhas);
+    job.tipo=job.texto.replace(/\[p\d+\]|\s/g,'').length<80?'IMG':detectarTipo(job.linhas);
+    if(job.tipo==='DAF'){Object.assign(job,parseDAF(job.linhas));if(!job.itens.length)job.tipo='?'}
+    if(job.tipo==='IPI'){Object.assign(job,parseIPI(job.linhas));job.ipiDaf=false;if(!job.rows.length)job.tipo='?'}
+    if(job.tipo==='RECEITA'){Object.assign(job,parseReceita(job.linhas));job.mes=dm.mes&&(!dm.ano||dm.ano===state.ano)?dm.mes:ui.mes;job.mesAch=dm;resolverReceita(job)}
+    job.status='pronto';
+  }catch(e){job.status='erro';job.msg=e?.message||String(e)}
+  renderJobs();
+}
+function optsMes(sel,extra=''){return extra+MES.map((n,k)=>`<option value="${k+1}"${+sel===k+1?' selected':''}>${n}/${state.ano}</option>`).join('')}
+function renderJobs(){
+  const box=$('#jobs');if(ui.view!=='importar'||!box)return;
+  box.innerHTML=jobs.map(j=>{
+    const head=(sub)=>`<header><div><b>${esc(j.nome)}</b><small>${sub}</small></div><button data-act="fechar">Descartar</button></header>`;
+    const txt=j.texto?`<details class="txt"><summary>Texto extraído do PDF (${j.linhas.length} linhas)</summary><p><button data-act="copiar">Copiar texto</button> <span class="note">Se o PDF não for reconhecido, copie e envie este texto para ajustar o leitor.</span></p><pre>${esc(j.texto.slice(0,60000))}</pre></details>`:'';
+    const pdfv=j._pdf?`<details class="pdfv"${j.verPDF?' open':''}><summary>Visualizar o PDF (${j.paginas} ${j.paginas>1?'páginas':'página'})</summary>${j.imgs?j.imgs.map((u,k)=>`<img src="${u}" alt="Página ${k+1} de ${esc(j.nome)}">`).join('')+(j.paginas>j.imgs.length?`<p class="note">Mostrando as ${j.imgs.length} primeiras páginas.</p>`:''):'<p><span class="spin"></span>Preparando as páginas…</p>'}</details>`:'';
+    if(j.status==='lendo')return`<article class="job" data-j="${j.id}">${head(`<span class="spin"></span>${esc(j.msg)}`)}</article>`;
+    if(j.status==='erro')return`<article class="job" data-j="${j.id}">${head('Erro na leitura')}<div class="jb warn">${esc(j.msg)}</div></article>`;
+    if(j.tipo==='XLSX'){const x=j.x,ms=Object.keys(x.st.meses).filter(i=>calc(i,x.st).lanc);const tot=ms.reduce((a,i)=>a+calc(i,x.st).R,0);
+      return`<article class="job" data-j="${j.id}">${head(`Planilha PASEP${x.ano?' · exercício '+x.ano:''} · ${ms.length} meses com apuração`)}<div class="jb"><p>Meses encontrados: ${ms.map(i=>MES[i-1]).join(', ')||'nenhum'}. A recolher no total: <b>${brl(tot)}</b>.${x.contasNovas.length?` Contas novas incluídas no mapa: ${esc(x.contasNovas.join(', '))}.`:''}</p>${x.avisos.length?`<ul>${x.avisos.map(a=>`<li class="warn">${esc(a)}</li>`).join('')}</ul>`:''}${x.ano&&x.ano!==state.ano?`<p class="warn">A planilha é do exercício ${x.ano}; o exercício aberto aqui é ${state.ano}. Troque o exercício no topo antes de aplicar, se for o caso.</p>`:''}</div><footer><button class="pri" data-act="aplicarX">Substituir os dados de ${state.ano} por esta planilha</button></footer></article>`}
+    if(j.tipo==='DAF'){
+      const ok=j.itens.filter(i=>i.ok);const grp={};for(const it of ok){const mm=j.mesDest==='data'?it.mes:+j.mesDest;(grp[mm]||={})[it.fonte]=(grp[mm][it.fonte]||[]).concat(it.valor)}
+      const res=Object.entries(grp).map(([mm,fs])=>`<b>${MES[mm-1]||'mês ?'}</b>: `+Object.entries(fs).map(([f,a])=>`${esc(f)} ${a.length} parcela${a.length>1?'s':''} ${brl(a.reduce((x,y)=>x+y,0))}`).join(' · ')).join('<br>');
+      const ipiT=j.ipi.reduce((a,x)=>a+x.v,0),ipiM=j.ipi[0]?.mes;
+      return`<article class="job" data-j="${j.id}">${head(`DAF — Demonstrativo de Distribuição da Arrecadação · ${j.paginas} página(s) · ${j.itens.length} ${j.itens.length>1?'retenções':'retenção'} de PASEP`)}
+      <div class="jb"><div class="jopts"><label>Lançar em<select data-act="mesDest">${optsMes(j.mesDest,`<option value="data"${j.mesDest==='data'?' selected':''}>mês da data de cada crédito</option>`)}</select></label><label>Parcelas já lançadas nas fontes encontradas<select data-act="modo"><option value="sub"${j.modo==='sub'?' selected':''}>substituir pelas do PDF</option><option value="add"${j.modo==='add'?' selected':''}>manter e acrescentar</option></select></label></div>
+      <div class="scroll"><table class="rev"><thead><tr><th>Usar</th><th>Data</th><th>Fundo no PDF</th><th>Lançar em</th><th class=r>PASEP retido</th></tr></thead><tbody>${j.itens.map((it,r)=>`<tr class="${it.ok?'':'off'}"><td><input type="checkbox" data-act="ok" data-r="${r}"${it.ok?' checked':''} aria-label="Usar linha ${r+1}"></td><td class=num>${esc(it.data||'—')}${it.ano&&it.ano!==state.ano?'<br><span class=warn>outro exercício</span>':''}</td><td class="src">${esc(it.fundoTxt||'(fundo não identificado)')}<br>${esc(it.linha)}${it.calc?'<br><b class="calcd">valor calculado — o DAF não traz linha de PASEP para este fundo</b>':''}</td><td><select data-act="fonte" data-r="${r}">${state.fontes.map(f=>`<option${f.s===it.fonte?' selected':''}>${esc(f.s)}</option>`).join('')}</select></td><td><input class="in" inputmode="decimal" data-act="val" data-r="${r}" value="${num(it.valor)}" aria-label="Valor linha ${r+1}"></td></tr>`).join('')}</tbody></table></div>
+      <p>${res||'Nenhuma linha marcada.'}</p>
+      ${j.periodo?`<p class="note">Período do DAF: ${esc(j.periodo.ini)} a ${esc(j.periodo.fim)}.${j.mesPer||j.mesDest!=='data'?` O resumo por fundo será guardado em ${MES[(j.mesDest==='data'?j.mesPer:+j.mesDest)-1].toLowerCase()} para a conferência com a receita.`:''}</p>`:''}
+      ${Object.keys(j.fundos||{}).length?`<details class="fund"><summary>Créditos por fundo no DAF (${Object.keys(j.fundos).length})</summary><div class="scroll"><table class="rev"><thead><tr><th>Fundo</th><th class=r>Crédito</th><th class=r>Débito</th><th class=r>FUNDEB</th><th class=r>PASEP</th></tr></thead><tbody>${Object.values(j.fundos).map(f=>`<tr><td>${esc(f.txt)}</td><td class=r>${num(f.cred)}</td><td class=r>${num(f.deb)}</td><td class=r>${f.fundeb?num(f.fundeb):'—'}</td><td class=r>${f.pasep?num(f.pasep):'—'}</td></tr>`).join('')}</tbody></table></div></details>`:''}
+      ${ipiT?`<label style="color:var(--ink);display:flex;gap:10px;align-items:center"><input type="checkbox" data-act="ipiOk"${j.ipiOk?' checked':''} style="width:22px;height:22px">Levar o valor bruto do IPI-Exportação (${brl(ipiT)}${j.ipi.some(x=>x.liq)?', reconstituído do crédito líquido':''}) para a memória de ${MES[(j.mesDest==='data'?ipiM:+j.mesDest)-1]?.toLowerCase()||'—'}</label>`:''}</div>
+      <footer><button class="pri" data-act="aplicarD">Lançar na apuração</button></footer>${pdfv}${txt}</article>`}
+    if(j.tipo==='RECEITA'){
+      const sample=j.cands?.[0];
+      const colOpts=`<label>Coluna de valores do PDF<select data-act="col">${j.cols.map((c,k)=>{const ex=j.cands.find(x=>x.mon.some(m=>Math.abs(m.x2-c.x)<=16));const v=ex?.mon.find(m=>Math.abs(m.x2-c.x)<=16)?.abs;return`<option value="${k}"${k===j.col?' selected':''}>${k+1}ª coluna${c.label?' — '+esc(c.label):''}${v!=null?' (ex.: '+num(v)+')':''}</option>`}).join('')}</select></label>`;
+      return`<article class="job" data-j="${j.id}">${head(`Relatório de receita · ${j.paginas} página(s) · ${j.res.filter(r=>r.ok).length} de ${state.contas.length} contas do mapa encontradas`)}
+      <div class="jb"><div class="jopts"><label>Mês de destino<select data-act="mes">${optsMes(j.mes)}</select></label>${colOpts}</div>
+      ${!j.certa?'<p class="warn">Não identifiquei com certeza a coluna “arrecadado no mês”. Confira a coluna escolhida acima: a base do PASEP é a receita do mês, não a acumulada.</p>':''}
+      ${j.mesAch&&j.mesAch.ano&&j.mesAch.ano!==state.ano?`<p class="warn">O relatório parece ser de ${j.mesAch.ano}; o exercício aberto é ${state.ano}.</p>`:''}
+      ${j.conf?`<p class="${j.conf.ok?'okc':'warn'}">Conferência pela linha TOTAL do relatório nesta coluna: ${brl(j.conf.tot)} ${j.conf.ok?'=':'≠'} receitas correntes ${num(j.conf.v1)} + receitas de capital ${num(j.conf.v2)} − deduções ${num(j.conf.v9)}${j.conf.ok?' ✓':' — confira a coluna e as linhas lidas'}.</p>`:''}
+      <div class="scroll"><table class="rev"><thead><tr><th>Usar</th><th>Bloco</th><th>Conta do mapa</th><th>Encontrado no PDF</th><th class=r>Valor</th></tr></thead><tbody>${j.res.map((r,k)=>{const c=state.contas.find(x=>x.id===r.id)||{};return`<tr class="${r.ok?'':'off'}"><td><input type="checkbox" data-act="ok" data-r="${k}"${r.ok?' checked':''}${r.valor==null?' disabled':''} aria-label="Usar ${esc(c.tit)}"></td><td><b>${esc(c.b)}</b></td><td>${esc(c.cod)}<br><small>${esc(c.tit)}</small></td><td class="src">${esc(r.linha||'')}${r.nota?`<br><span class="${r.valor==null?'':'warn'}">${esc(r.nota)}</span>`:''}</td><td>${r.valor==null?'—':`<input class="in" inputmode="decimal" data-act="val" data-r="${k}" value="${num(r.valor)}" aria-label="Valor ${esc(c.tit)}">`}</td></tr>`}).join('')}</tbody></table></div>
+      ${(j.convFora||[]).length?`<p class="warn">Há receita de convênio no mês fora das contas do bloco B1 (confira se deve ser excluída da base): ${j.convFora.map(c=>`${esc(c.cod)} — ${esc(c.txt.replace(/\s+[\d.,()\-\s]+$/,''))}: ${num(c.v)}`).join('; ')}.</p>`:''}
+      ${j.ipiRec>0?`<label class="chk"><input type="checkbox" data-act="ipiRec"${j.ipiRecOk!==false?' checked':''}>Levar a cota-parte do IPI-Exportação do mês (${esc(state.ent.ipiCod)}: ${brl(j.ipiRec)}) para a memória do IPI de ${MES[j.mes-1]?.toLowerCase()}${+state.ipi[j.mes]&&Math.abs(state.ipi[j.mes]-j.ipiRec)>0.005?` — hoje está ${brl(state.ipi[j.mes])}`:''}</label>`:''}</div>
+      <footer><button class="pri" data-act="aplicarR">Lançar em ${MES[j.mes-1]?.toLowerCase()}/${state.ano}</button></footer>${pdfv}${txt}</article>`}
+    if(j.tipo==='IPI'){
+      const soma=r2(j.rows.reduce((a,r)=>a+r.valor,0)),conf=j.tot!=null?Math.abs(soma-j.tot)<0.015:null;
+      return`<article class="job" data-j="${j.id}">${head(`Repasse de IPI-Exportação · ${j.rows.length} ${j.rows.length>1?'meses':'mês'}${j.anoDoc?' · exercício '+j.anoDoc:''}`)}
+      <div class="jb">${j.anoDoc&&j.anoDoc!==state.ano?`<p class="warn">O relatório é do exercício ${j.anoDoc}; o exercício aberto é ${state.ano}. As linhas vieram desmarcadas.</p>`:''}
+      <div class="scroll"><table class="rev"><thead><tr><th>Usar</th><th>Mês</th><th class=r>Valor bruto no PDF</th><th class=r>Hoje na memória</th><th class=r>PASEP calculado</th><th class=r>Retido no DAF</th></tr></thead><tbody>${j.rows.map((r,k)=>{const at=+state.ipi[r.mes]||0,p=ipiCalc(r.valor),ret=calc(r.mes).porF.IPI||0;return`<tr class="${r.ok?'':'off'}"><td><input type="checkbox" data-act="ok" data-r="${k}"${r.ok?' checked':''} aria-label="Usar ${MES[r.mes-1]}"></td><td><b>${MES[r.mes-1]}</b>${r.dia?`<br><small>crédito no dia ${r.dia}</small>`:''}</td><td style="width:170px"><input class="in" inputmode="decimal" data-act="val" data-r="${k}" value="${num(r.valor)}" aria-label="Valor bruto ${MES[r.mes-1]}"></td><td class="r">${at?num(at):'<span class="warn">vazio</span>'}${at&&Math.abs(at-r.valor)>0.005?'<br><span class="warn">será alterado</span>':''}</td><td class="r">${num(p)}</td><td class="r${ret&&Math.abs(ret-p)>0.05?' warn':''}">${ret?num(ret):'—'}${ret&&Math.abs(ret-p)>0.05?`<br><small>dif. ${num(ret-p)}</small>`:''}</td></tr>`}).join('')}</tbody></table></div>
+      ${conf===null?'':`<p class="${conf?'okc':'warn'}">${conf?`Soma dos meses confere com o TOTAL do relatório: ${brl(j.tot)} ✓`:`Soma dos meses (${brl(soma)}) difere do TOTAL do relatório (${brl(j.tot)}).`}</p>`}
+      <label class="chk"><input type="checkbox" data-act="ipiDaf"${j.ipiDaf?' checked':''}>Lançar também o PASEP calculado (${String(100-state.ent.fundeb)}% × ${String(state.ent.aliq).replace('.',',')}% do bruto) na fonte IPI do DAF dos meses marcados, substituindo o que estiver lá</label></div>
+      <footer><button class="pri" data-act="aplicarI">Levar para a memória do IPI-Exportação</button></footer>${pdfv}${txt}</article>`}
+    const why=j.tipo==='IMG'?'Este PDF não tem camada de texto (parece digitalizado). Gere o relatório direto do sistema contábil em PDF (com texto selecionável) e importe de novo.':'Não reconheci este PDF como DAF do Banco do Brasil, relatório de receita com códigos de conta ou repasse de IPI-Exportação.';
+    return`<article class="job" data-j="${j.id}">${head(`${j.paginas} página(s) · formato não reconhecido`)}<div class="jb"><p class="warn">${why}</p></div>${pdfv}${txt}</article>`;
+  }).join('')||'';
+  const prontos=jobs.filter(j=>j.status==='pronto'&&['DAF','RECEITA','IPI'].includes(j.tipo));
+  if(prontos.length>1)box.insertAdjacentHTML('afterbegin',`<div class="lote"><p><b>${prontos.length} relatórios prontos.</b> Confira cada um abaixo e lance todos de uma vez: receita, DAF e IPI-Exportação, nessa ordem.</p><button class="pri" data-all="1">Lançar todos</button></div>`);
+}
+const dz=$('#drop');
+['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('over')}));
+['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('over')}));
+dz.addEventListener('drop',e=>{for(const f of e.dataTransfer.files)processar(f)});
+$('#fileIn').addEventListener('change',e=>{for(const f of e.target.files)processar(f);e.target.value=''});
+const jbox=$('#jobs');
+jbox.addEventListener('change',e=>{const t=e.target,a=t.dataset.act,j=jobs.find(x=>x.id===+t.closest('[data-j]')?.dataset.j);if(!j||!a)return;const r=+t.dataset.r;
+  const arr=j.tipo==='DAF'?j.itens:j.tipo==='IPI'?j.rows:j.res;
+  if(a==='val'){arr[r].valor=r2(parseBR(t.value));t.value=num(arr[r].valor);return}
+  if(a==='ok')arr[r].ok=t.checked;else if(a==='fonte'){j.itens[r].fonte=t.value;j.itens[r].ok=true}
+  else if(a==='mesDest')j.mesDest=t.value;else if(a==='modo')j.modo=t.value;else if(a==='ipiOk')j.ipiOk=t.checked;else if(a==='ipiRec')j.ipiRecOk=t.checked;else if(a==='ipiDaf')j.ipiDaf=t.checked;else if(a==='mes')j.mes=+t.value;else if(a==='col'){j.col=+t.value;resolverReceita(j)}
+  keepFocus(jbox,renderJobs)});
+jbox.addEventListener('click',async e=>{if(e.target.closest('[data-all]'))return aplicarTodos();const b=e.target.closest('button[data-act]');if(!b)return;const j=jobs.find(x=>x.id===+b.closest('[data-j]')?.dataset.j);if(!j)return;const a=b.dataset.act;
+  if(a==='fechar'){j.ctl?.abort();j.imgs?.forEach(u=>URL.revokeObjectURL(u));jobs=jobs.filter(x=>x!==j);renderJobs()}
+  if(a==='copiar'){try{await navigator.clipboard.writeText(j.texto);toast('Texto copiado.')}catch{toast('Não foi possível copiar; selecione o texto e copie manualmente.')}}
+  if(a==='aplicarD')aplicarDAF(j);if(a==='aplicarR')aplicarReceita(j);if(a==='aplicarX')aplicarXLSX(j);if(a==='aplicarI')aplicarIPI(j);
+});
+jbox.addEventListener('toggle',e=>{const d=e.target;if(!d.classList?.contains('pdfv'))return;const j=jobs.find(x=>x.id===+d.closest('[data-j]')?.dataset.j);if(!j)return;j.verPDF=d.open;
+  if(d.open&&!j.imgs&&!j.imgsP&&j._pdf)j.imgsP=paginasImagem(j._pdf,20,1.5).then(bs=>{j.imgs=bs.map(b=>URL.createObjectURL(b));renderJobs()}).catch(()=>{j.imgsP=null;toast('Não foi possível desenhar as páginas do PDF.')})},true);
+function aplicarDAF(j,lote){
+  const u=lote?null:marcoUndo(),grp={},meses=new Set();
+  for(const it of j.itens){if(!it.ok)continue;const mm=j.mesDest==='data'?it.mes:+j.mesDest;if(!mm)continue;((grp[mm]||={})[it.fonte]||=[]).push(it)}
+  let n=0;
+  for(const[mm,fs]of Object.entries(grp)){const m=M(+mm);meses.add(+mm);
+    for(const[f,its]of Object.entries(fs)){its.sort((a,b)=>(a.data.split('/').reverse().join(''))<(b.data.split('/').reverse().join(''))?-1:1);
+      let base=j.modo==='add'?(m.daf[f]||[]).filter(x=>+x).slice():[];
+      if(j.modo!=='add')for(const k of Object.keys(m.src))if(k.startsWith(`daf:${f}:`))delete m.src[k];
+      its.forEach(it=>{m.src[`daf:${f}:${base.length}`]=`${j.nome}${it.data?' · crédito de '+it.data:''}${it.p?' · pág. '+it.p:''}${it.calc?' · calculado do crédito líquido do IPI-Exportação':''}`;base.push(it.valor);n++});
+      m.daf[f]=base;m.np=Math.max(m.np||3,base.length)}}
+  if(j.ipiOk&&j.ipi.length){const mm=j.mesDest==='data'?j.ipi[0].mes:+j.mesDest;if(mm){state.ipi[mm]=r2(j.ipi.filter(x=>j.mesDest!=='data'||x.mes===mm).reduce((a,x)=>a+x.v,0));meses.add(mm)}}
+  if(!n){if(!lote)toast('Nenhuma linha marcada para lançar.');return 0}
+  /* resumo por fundo do período, para a conferência com a receita */
+  const mr=j.mesDest==='data'?(j.mesPer||(meses.size===1?[...meses][0]:null)):+j.mesDest;
+  if(mr&&Object.keys(j.fundos||{}).length){const m=M(mr);
+    if(j.modo==='add'&&m.dafRes){for(const[c,f]of Object.entries(j.fundos)){const o=m.dafRes[c];if(o){for(const k of['cred','deb','fundeb','pasep'])o[k]=r2((+o[k]||0)+(+f[k]||0))}else m.dafRes[c]=clone(f)}m.dafArq=(m.dafArq?m.dafArq+' + ':'')+j.nome}
+    else{m.dafRes=clone(j.fundos);m.dafArq=j.nome}}
+  jobs=jobs.filter(x=>x!==j);const lm=[...meses].sort((a,b)=>a-b);
+  const msg=`${n} ${n>1?'retenções do DAF lançadas':'retenção do DAF lançada'} em ${lm.map(i=>MES[i-1].toLowerCase()).join(', ')}`;
+  if(lote){lote.msgs.push(msg);lote.foco||=lm[0];return n}
+  salvar();ui.mes=lm[0];gravarPref();toast(msg+'.',u);ir('apuracao');return n;
+}
+function aplicarReceita(j,lote){
+  const u=lote?null:marcoUndo(),m=M(j.mes);let n=0;
+  for(const r of j.res){if(!r.ok||r.valor==null)continue;m.v[r.id]=r.valor;m.src['v:'+r.id]=`${j.nome}${r.p?' · pág. '+r.p:''}`;n++}
+  const ipiL=j.ipiRec>0&&j.ipiRecOk!==false;if(ipiL)state.ipi[j.mes]=r2(j.ipiRec);
+  if(!n&&!ipiL){if(!lote)toast('Nenhuma conta marcada para lançar.');return 0}
+  if(j.recAll&&Object.keys(j.recAll).length){m.rec=j.recAll;m.recArq=j.nome}
+  jobs=jobs.filter(x=>x!==j);
+  const msg=`${n} ${n===1?'conta lançada':'contas lançadas'} em ${MES[j.mes-1].toLowerCase()}${ipiL?' (com o IPI-Exportação na memória)':''}`;
+  if(lote){lote.msgs.push(msg);lote.foco=j.mes;return n||1}
+  salvar();ui.mes=j.mes;gravarPref();toast(msg+'.',u);ir('apuracao');return n;
+}
+function aplicarIPI(j,lote){
+  const u=lote?null:marcoUndo(),ms=[];
+  for(const r of j.rows){if(!r.ok||!(r.valor>0))continue;state.ipi[r.mes]=r2(r.valor);ms.push(r.mes);
+    if(j.ipiDaf){const m=M(r.mes);for(const k of Object.keys(m.src))if(k.startsWith('daf:IPI:'))delete m.src[k];m.daf.IPI=[ipiCalc(r.valor)];m.src['daf:IPI:0']=`${j.nome} · calculado sobre o bruto de ${num(r.valor)}`}}
+  if(!ms.length){if(!lote)toast('Nenhum mês marcado.');return 0}
+  jobs=jobs.filter(x=>x!==j);
+  const msg=`IPI-Exportação de ${ms.length} ${ms.length>1?'meses':'mês'} na memória${j.ipiDaf?' e no DAF':''}`;
+  if(lote){lote.msgs.push(msg);return ms.length}
+  salvar();toast(msg+'.',u);ir('ipi');return ms.length;
+}
+function aplicarTodos(){
+  const ord={RECEITA:1,DAF:2,IPI:3},lista=jobs.filter(j=>j.status==='pronto'&&ord[j.tipo]).sort((a,b)=>ord[a.tipo]-ord[b.tipo]);
+  if(!lista.length)return;
+  const u=marcoUndo(),lote={msgs:[],foco:null};
+  for(const j of lista){if(j.tipo==='RECEITA')aplicarReceita(j,lote);else if(j.tipo==='DAF')aplicarDAF(j,lote);else aplicarIPI(j,lote)}
+  if(!lote.msgs.length){renderJobs();return toast('Nada marcado para lançar.')}
+  salvar();if(lote.foco){ui.mes=lote.foco;gravarPref()}toast(lote.msgs.join(' · ')+'.',u);ir(lote.foco?'apuracao':'ipi');
+}
+async function aplicarXLSX(j){
+  if(!await perguntar(`Substituir os dados de ${state.ano}?`,'<p>Os valores mensais, o DAF e a memória do IPI deste exercício serão trocados pelos da planilha. Parâmetros e mapa de contas são mantidos (contas novas da planilha são incluídas). Você poderá desfazer logo em seguida.</p>','Substituir'))return;
+  const u=marcoUndo(),x=j.x;state.contas=x.st.contas;state.fontes=x.st.fontes;state.meses=x.st.meses;state.ipi=x.st.ipi;
+  salvar();jobs=jobs.filter(y=>y!==j);toast('Planilha importada.',u);ir('painel');
+}
+
+/* ---------- páginas do PDF como imagem (visualizador) ---------- */
+async function paginasImagem(pdf,max,esc=1.6){const out=[];for(let p=1;p<=Math.min(max,pdf.numPages);p++){const pg=await pdf.getPage(p),vp=pg.getViewport({scale:esc}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;out.push(await new Promise(r=>cv.toBlob(r,'image/jpeg',.85)))}return out}
+/* ---------- planilha Excel: importar ---------- */
+const cellV=c=>{let v=c?.value;if(v&&typeof v==='object'){if(v instanceof Date)return v;if('result' in v)v=v.result;else if(v.richText)v=v.richText.map(t=>t.text).join('');else if('text' in v)v=v.text;else v=null}return v};
+async function lerXLSX(file){
+  await need('exceljs');const wb=new ExcelJS.Workbook();await wb.xlsx.load(await file.arrayBuffer());
+  const st=novoEstado(state.ano,state),res={ano:null,avisos:[],contasNovas:[],st};
+  MESU.forEach((nome,k)=>{
+    const ws=wb.getWorksheet(nome);if(!ws)return;const i=k+1,mm={v:{},daf:{},src:{},obs:'',pago:'',np:3};let bl=null,soma=0,det=[];
+    ws.eachRow(row=>{const a=String(cellV(row.getCell(1))??'').trim(),b=cellV(row.getCell(2)),e=cellV(row.getCell(5));
+      if(!res.ano){const m=a.match(/Compet[eê]ncia:\s*\S+\/(\d{4})/i);if(m)res.ano=+m[1]}
+      if(/^(A1|A2|B1|B2|B3)$/.test(a)){bl=a;soma=0;det=[];return}
+      if(bl&&typeof b==='string'&&/^\d+(\.\d+){2,}$/.test(b.trim())&&typeof e==='number'){
+        let c=st.contas.find(x=>x.b===bl&&normCod(x.cod)===normCod(b));
+        if(!c){const n=Math.max(0,...st.contas.filter(x=>x.b===bl).map(x=>+x.id.split('-')[1]||0))+1;c={id:bl+'-'+n,b:bl,cod:b.trim(),tit:String(cellV(row.getCell(3))||b),uo:String(cellV(row.getCell(4))||''),pdf:bl!=='B3'};st.contas.push(c);res.contasNovas.push(c.cod)}
+        mm.v[c.id]=r2((mm.v[c.id]||0)+e);mm.src['v:'+c.id]=file.name;soma+=e;det.push(c.id);return}
+      if(bl&&/SUBTOTAL/i.test(a)){if(typeof e==='number'&&Math.abs(e-soma)>.005&&det.length){mm.v[det[0]]=r2((mm.v[det[0]]||0)+e-soma);const t=`${MES[k]}: subtotal ${bl} da planilha (${brl(e)}) difere da soma das contas (${brl(soma)}); mantido o subtotal.`;res.avisos.push(t);mm.obs=(mm.obs?mm.obs+' ':'')+t}bl=null}
+    });
+    const ds=wb.getWorksheet('DAF-'+nome);
+    if(ds){let hdr=false;const pc=[];ds.eachRow(row=>{const b=String(cellV(row.getCell(2))??'').trim();
+      if(!hdr&&/^Fonte$/i.test(b)){hdr=true;row.eachCell((c,cn)=>{if(/^Parcela/i.test(String(cellV(c))))pc.push(cn)});return}
+      if(hdr&&/^[A-Z][A-Z0-9]{1,5}$/.test(b)&&pc.length){const arr=pc.map(cn=>r2(+cellV(row.getCell(cn))||0));while(arr.length&&!arr[arr.length-1])arr.pop();
+        if(!st.fontes.find(f=>f.s===b))st.fontes.push({s:b,d:String(cellV(row.getCell(3))||b),nat:String(cellV(row.getCell(4))||''),kw:b});
+        if(arr.length){mm.daf[b]=arr;arr.forEach((_,q)=>mm.src[`daf:${b}:${q}`]=file.name)}mm.np=Math.max(3,arr.length)}})}
+    st.meses[i]=mm;
+  });
+  const ip=wb.getWorksheet('IPI-EXPORTAÇÃO')||wb.worksheets.find(w=>/IPI/i.test(w.name));
+  if(ip)ip.eachRow(row=>{const a=normTxt(cellV(row.getCell(1))).trim(),k=MESU.map(normTxt).indexOf(a),b=cellV(row.getCell(2));if(k>=0&&typeof b==='number'&&b)st.ipi[k+1]=b});
+  if(!Object.keys(st.meses).length)throw new Error('Não encontrei abas mensais (JANEIRO … DEZEMBRO) no formato da planilha PASEP.');
+  return res;
+}
+
+/* ---------- planilha Excel: exportar ---------- */
+const colL=n=>{let s='';while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
+async function exportarExcel(){
+  toast('Gerando a planilha…');
+  try{await need('exceljs')}catch(e){return toast(e.message)}
+  const wb=new ExcelJS.Workbook();wb.creator='Plataforma PASEP';
+  const MON='#,##0.00;[Red]-#,##0.00;"-"',fill=c=>({type:'pattern',pattern:'solid',fgColor:{argb:c}});
+  const IN=fill('FFFFF2CC'),CA=fill('FFC6EFCE'),HD=fill('FF141311'),DE=fill('FFFCE4D6'),BR=fill('FFF9E4DE');
+  const hd=(c,t)=>{c.value=t;c.fill=HD;c.font={bold:true,color:{argb:'FFFFFFFF'}};c.alignment={vertical:'middle',wrapText:true}};
+  const fx=(c,f,r)=>{c.value={formula:f,result:r};c.numFmt=MON;c.fill=CA;c.font={bold:true,color:{argb:'FF1D6B3A'}}};
+  const menu=wb.addWorksheet('MENU'),ipw=wb.addWorksheet('IPI-EXPORTAÇÃO');const refs=[];const E=state.ent,aliq=E.aliq/100;
+  for(let i=1;i<=12;i++){
+    const nome=MESU[i-1],m=M(i),c=calc(i),ws=wb.addWorksheet(nome),ds=wb.addWorksheet('DAF-'+nome);
+    const np=Math.max(8,...state.fontes.map(f=>(m.daf[f.s]||[]).length)),tc=5+np;
+    ds.getColumn(2).width=8;ds.getColumn(3).width=42;ds.getColumn(4).width=18;for(let q=5;q<=tc;q++)ds.getColumn(q).width=15;
+    ds.getCell('A1').value=`${E.nome.toUpperCase()} · LANÇAMENTOS DAF — PASEP RETIDO NA FONTE`;ds.getCell('A1').font={bold:true,size:13};
+    ds.getCell('A2').value=`Competência: ${nome}/${state.ano}  |  Retenção pela STN (Lei 9.715/1998, art. 2º, § 6º)  |  uma coluna por crédito recebido no mês`;
+    ds.getCell('A4').value={text:'⬅ MENU',hyperlink:"#'MENU'!A1"};
+    ['Fonte','Descrição da transferência','Natureza da receita'].forEach((t,q)=>hd(ds.getCell(6,2+q),t));for(let q=0;q<np;q++)hd(ds.getCell(6,5+q),`Parcela ${q+1}\n(R$)`);hd(ds.getCell(6,tc),'TOTAL RETIDO\nno mês (R$)');ds.getRow(6).height=32;
+    const dRef={};state.fontes.forEach((f,q)=>{const r=7+q,arr=m.daf[f.s]||[];ds.getCell(r,2).value=f.s;ds.getCell(r,2).font={bold:true};ds.getCell(r,3).value=f.d;ds.getCell(r,4).value=f.nat;
+      for(let p=0;p<np;p++){const cc=ds.getCell(r,5+p);cc.value=+arr[p]||0;cc.numFmt=MON;cc.fill=IN}
+      fx(ds.getCell(r,tc),`SUM(E${r}:${colL(tc-1)}${r})`,c.porF[f.s]);dRef[f.s]=`'DAF-${nome}'!${colL(tc)}${r}`});
+    const rt=7+state.fontes.length+1;ds.getCell(rt,1).value='TOTAL GERAL — PASEP retido DAF';ds.getCell(rt,1).font={bold:true};
+    for(let p=0;p<=np;p++){const L=colL(5+p);fx(ds.getCell(rt,5+p),`SUM(${L}7:${L}${rt-2})`,p<np?state.fontes.reduce((a,f)=>a+(+(m.daf[f.s]||[])[p]||0),0):c.E)}
+    ws.getColumn(1).width=5;ws.getColumn(2).width=20;ws.getColumn(3).width=46;ws.getColumn(4).width=18;ws.getColumn(5).width=18;ws.getColumn(6).width=20;
+    ws.getCell('A1').value=`${E.nome.toUpperCase()}  ·  CNPJ ${E.cnpj}`;ws.getCell('A1').font={bold:true,size:13};ws.getCell('H1').value={text:'⬅ MENU',hyperlink:"#'MENU'!A1"};
+    ws.getCell('A2').value=`APURAÇÃO DA CONTRIBUIÇÃO PARA O PASEP — ${E.aliq}% · ${E.unid.toUpperCase()}`;ws.getCell('A2').font={bold:true};
+    ws.getCell('A3').value=`Competência:  ${nome}/${state.ano}`;ws.getCell('D3').value='Vencimento DARF:';ws.getCell('F3').value=fdata(venc(state.ano,i));
+    ws.getCell('A4').value=`Fórmula:  C = (A1+A2) − (B1+B2+B3)   |   D = C × ${E.aliq}%   |   PASEP a recolher = D − E   |   Lei 9.715/1998, arts. 2º, III, e 8º, III`;
+    let r=6;const sub={};
+    for(const b of BLOCOS){ws.getCell(r,1).value=b.id;ws.getCell(r,1).font={bold:true};ws.getCell(r,3).value=`${b.nome.toUpperCase()}  ${b.txt}`;ws.getCell(r,3).font={bold:true};r++;
+      ['Conta','Título da conta','Unid. orçamentária','Valor (R$)'].forEach((t,q)=>hd(ws.getCell(r,2+q),t));r++;const r0=r;
+      for(const x of state.contas.filter(y=>y.b===b.id)){ws.getCell(r,2).value=x.cod;ws.getCell(r,3).value=x.tit;ws.getCell(r,4).value=x.uo;const cc=ws.getCell(r,5);cc.value=+m.v[x.id]||0;cc.numFmt=MON;cc.fill=IN;r++}
+      ws.getCell(r,1).value=`  SUBTOTAL ${b.id}`;ws.getCell(r,1).font={bold:true};fx(ws.getCell(r,5),r>r0?`SUM(E${r0}:E${r-1})`:'0',c[b.id]);if(b.sg<0)ws.getCell(r,5).fill=DE;sub[b.id]=`E${r}`;r+=2;
+      if(b.id==='A2'){ws.getCell(r,1).value='  ► TOTAL A = A1 + A2  (receitas tributáveis)';ws.getCell(r,1).font={bold:true};fx(ws.getCell(r,5),`${sub.A1}+${sub.A2}`,c.A);sub.A=`E${r}`;r+=2}
+      if(b.id==='B3'){ws.getCell(r,1).value='  ► TOTAL B = B1 + B2 + B3  (deduções da base)';ws.getCell(r,1).font={bold:true};fx(ws.getCell(r,5),`${sub.B1}+${sub.B2}+${sub.B3}`,c.B);ws.getCell(r,5).fill=DE;sub.B=`E${r}`;r+=2}}
+    ws.getCell(r,1).value='E';ws.getCell(r,1).font={bold:true};ws.getCell(r,3).value=`PASEP RETIDO NA FONTE — DAF/STN  ◄ valores da aba DAF-${nome}`;ws.getCell(r,3).font={bold:true};r++;
+    ['Fonte','Descrição','Natureza','Alíq.','Retido DAF (R$)'].forEach((t,q)=>hd(ws.getCell(r,2+q),t));r++;const e0=r;
+    for(const f of state.fontes){ws.getCell(r,2).value=f.s;ws.getCell(r,3).value=f.d;ws.getCell(r,4).value=f.nat;ws.getCell(r,5).value=E.aliq+'%';fx(ws.getCell(r,6),dRef[f.s],c.porF[f.s]);r++}
+    ws.getCell(r,1).value='  ► TOTAL E — PASEP retido DAF (STN)';ws.getCell(r,1).font={bold:true};fx(ws.getCell(r,6),`SUM(F${e0}:F${r-1})`,c.E);const eRef=`F${r}`;r+=2;
+    ws.getCell(r,1).value='◄   SÍNTESE DO CÁLCULO DO PASEP   ►';ws.getCell(r,1).font={bold:true};r++;
+    const sl=[['C','BASE DE CÁLCULO  =  A − B',`${sub.A}-${sub.B}`,c.C],['D',`CONTRIBUIÇÃO APURADA  =  C × ${E.aliq}%`,`IF(F${r}>0,ROUND(F${r}*${aliq},2),0)`,c.D],['E','(−) RETENÇÃO DAF / STN',eRef,c.E],['►',`PASEP A RECOLHER  =  D − E   (DARF ${E.darf})`,`F${r+1}-F${r+2}`,c.R]];
+    const ref={};sl.forEach(([k,t,f,v],q)=>{ws.getCell(r,1).value=k;ws.getCell(r,2).value=t;ws.getCell(r,1).font=ws.getCell(r,2).font={bold:true};fx(ws.getCell(r,6),f,v);if(k==='►'){ws.getCell(r,6).fill=BR;ws.getCell(r,6).font={bold:true,color:{argb:'FFC8371E'}}}ref[k]=`'${nome}'!F${r}`;r++});
+    r++;ws.getCell(r,1).value='OBSERVAÇÃO';ws.getCell(r,1).font={bold:true};ws.getCell(r,2).value=m.obs||'';r++;if(m.pago){ws.getCell(r,1).value='DARF pago em';ws.getCell(r,3).value=fdata(new Date(m.pago+'T12:00'))}
+    refs.push({i,nome,C:ref.C,D:ref.D,E:ref.E,R:ref['►'],c,pago:m.pago});
+  }
+  ipw.getColumn(1).width=16;for(let q=2;q<=6;q++)ipw.getColumn(q).width=18;ipw.getColumn(7).width=30;
+  ipw.getCell('A1').value=`${E.nome.toUpperCase()}  ·  IPI-EXPORTAÇÃO — MEMÓRIA DE CÁLCULO ${state.ano}`;ipw.getCell('A1').font={bold:true,size:13};ipw.getCell('G1').value={text:'⬅ MENU',hyperlink:"#'MENU'!A1"};
+  ipw.getCell('A2').value=`Regra: FUNDEB ${E.fundeb}% sobre o bruto → PASEP ${E.aliq}% sobre a base líquida  |  CF, art. 159, II e § 3º; LC 61/1989`;
+  ['Mês / competência','Valor bruto IPI-Exp. (R$)',`FUNDEB ${E.fundeb}% (R$)`,'Base PASEP (R$)',`PASEP ${E.aliq}% (R$)`,'Valor líquido ao ente (R$)','Retido no DAF (R$)'].forEach((t,q)=>hd(ipw.getCell(9,1+q),t));ipw.getRow(9).height=32;
+  for(let i=1;i<=12;i++){const r=9+i,b=+state.ipi[i]||0;ipw.getCell(r,1).value=MESU[i-1];const cb=ipw.getCell(r,2);cb.value=b;cb.numFmt=MON;cb.fill=IN;
+    fx(ipw.getCell(r,3),`B${r}*${E.fundeb/100}`,b*E.fundeb/100);fx(ipw.getCell(r,4),`B${r}-C${r}`,b*(1-E.fundeb/100));fx(ipw.getCell(r,5),`ROUND(D${r}*${aliq},2)`,ipiCalc(b));fx(ipw.getCell(r,6),`D${r}-E${r}`,b*(1-E.fundeb/100)-ipiCalc(b));
+    const iref=state.fontes.findIndex(f=>f.s==='IPI');if(iref>=0){const np=Math.max(8,...state.fontes.map(f=>(M(i).daf[f.s]||[]).length));fx(ipw.getCell(r,7),`'DAF-${MESU[i-1]}'!${colL(5+np)}${7+iref}`,calc(i).porF.IPI||0)}}
+  ipw.getCell('A23').value=`TOTAL ${state.ano}`;ipw.getCell('A23').font={bold:true};for(let q=2;q<=7;q++){const L=colL(q);fx(ipw.getCell(23,q),`SUM(${L}10:${L}21)`,null)}
+  menu.getColumn(1).width=5;menu.getColumn(2).width=18;for(let q=3;q<=8;q++)menu.getColumn(q).width=21;
+  menu.getCell('A1').value=`${E.nome.toUpperCase()}  ·  PASEP — PAINEL ${state.ano}`;menu.getCell('A1').font={bold:true,size:14};
+  menu.getCell('A2').value=`CNPJ ${E.cnpj}  |  ${E.unid}  |  Alíquota ${E.aliq}%  |  DARF ${E.darf}  |  Lei 9.715/1998  |  Gerado pela Plataforma PASEP em ${new Date().toLocaleString('pt-BR')}`;
+  ['#','Mês','Base de cálculo (R$)',`Contribuição ${E.aliq}% (R$)`,'Retido DAF (R$)','PASEP a recolher (R$)','Vencimento','Situação'].forEach((t,q)=>hd(menu.getCell(4,1+q),t));menu.getRow(4).height=32;
+  refs.forEach((x,q)=>{const r=5+q;menu.getCell(r,1).value=x.i;menu.getCell(r,2).value={text:'▶ '+x.nome,hyperlink:`#'${x.nome}'!A1`};
+    fx(menu.getCell(r,3),x.C,x.c.C);fx(menu.getCell(r,4),x.D,x.c.D);fx(menu.getCell(r,5),x.E,x.c.E);fx(menu.getCell(r,6),x.R,x.c.R);menu.getCell(r,7).value=fdata(venc(state.ano,x.i));
+    menu.getCell(r,8).value={formula:`IF(${x.D}>0,"${x.pago?'Pago':'Apurado'}","Pendente")`,result:x.c.lanc?(x.pago?'Pago':'Apurado'):'Pendente'}});
+  menu.getCell('B17').value='TOTAL ANUAL';menu.getCell('B17').font={bold:true};for(let q=3;q<=6;q++){const L=colL(q);fx(menu.getCell(17,q),`SUM(${L}5:${L}16)`,null)}
+  menu.getCell('B19').value={text:'IPI-Exportação — memória de cálculo →',hyperlink:"#'IPI-EXPORTAÇÃO'!A1"};
+  const buf=await wb.xlsx.writeBuffer();
+  baixar(`PASEP_${state.ano}.xlsx`,new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+}
+function baixarBackup(){flush();baixar(`PASEP_${state.ano}_backup.json`,JSON.stringify(state,null,1),'application/json');try{localStorage.setItem(BKP+state.ano,new Date().toISOString())}catch{}if(ui.view==='painel'||ui.view==='parametros')render()}
+
+/* ---------- relatórios: visualização e impressão ---------- */
+const PAPER_CSS=`.paper{background:#fff;color:#111;max-width:860px;margin:0 auto;padding:clamp(18px,4.5vw,52px);box-shadow:0 1px 2px rgba(0,0,0,.2),0 14px 34px -14px rgba(0,0,0,.35);font:13.5px/1.45 Arial,Helvetica,sans-serif;color-scheme:light}
+.paper.l{max-width:1180px}.paper .scroll{overflow-x:auto}
+.paper .rh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 16px;border-bottom:2px solid #111;padding-bottom:6px}
+.paper .rh b{font-size:16px}.paper .rh span{color:#444;font-size:12.5px}
+.paper h2.rt{font:700 19px/1.25 Arial,Helvetica,sans-serif;margin:16px 0 3px;color:#111}.paper .rs{margin:0 0 4px;color:#333}
+.paper h3{font:700 14px/1.3 Arial,Helvetica,sans-serif;margin:22px 0 6px;border-bottom:1px solid #111;padding-bottom:3px;color:#111}
+.paper table{border-collapse:collapse;width:100%}
+.paper th{font-size:12px;font-weight:700;text-align:left;background:#ececec;color:#111;padding:5px 6px;border-bottom:1px solid #888;white-space:nowrap}
+.paper td{padding:4px 6px;border-bottom:1px solid #ddd;vertical-align:top}
+.paper .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.paper tr.k-bh td{background:#f4f4f4;font-weight:700}.paper tr.k-st td,.paper tr.k-tot td{font-weight:700}.paper tr.k-tot td{border-top:1px solid #111}
+.paper tr.k-hot td{font-weight:700;font-size:15px;color:#b02a14;border-top:2px solid #111;border-bottom:2px solid #111}
+.paper table.peq{font-size:12px}.paper p{margin:6px 0}.paper ul{margin:4px 0;padding-left:18px}.paper li{margin:3px 0}
+.paper .local{margin:30px 0 46px}
+.paper .ass{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:40px 56px;text-align:center;font-size:12.5px;break-inside:avoid}
+.paper .ass span{display:block;border-top:1px solid #111;margin:0 10px 5px}
+.paper .rodape{color:#666;font-size:11px;margin-top:30px}
+.paper tr{break-inside:avoid}.paper h3{break-after:avoid}`;
+document.head.insertAdjacentHTML('beforeend','<style>'+PAPER_CSS+'</style>');
+const LEI='Lei nº 9.715/1998: art. 2º, III (base de cálculo: receitas correntes arrecadadas e transferências correntes e de capital recebidas), § 6º (retenção na fonte pela Secretaria do Tesouro Nacional), § 7º (exclusão das transferências de convênios); art. 7º (exclusão das transferências a outras entidades de direito público); art. 8º, III (alíquota de 1%). LC 8/1970 e LC 26/1975 (instituição e unificação do PIS/PASEP).';
+const pct=x=>String(x).replace('.',',')+'%';
+const extenso=d=>`${d.getDate()} de ${MES[d.getMonth()].toLowerCase()} de ${d.getFullYear()}`;
+function relCab(){const E=state.ent;return{ente:E.nome,linha:`CNPJ ${E.cnpj} · ${E.unid}`}}
+function ipiLinha(i){const b=+state.ipi[i]||0,fu=r2(b*state.ent.fundeb/100),ba=r2(b-fu),p=ipiCalc(b),r=calc(i).porF.IPI||0;return{b,fu,ba,p,r,d:r2(r-p)}}
+function ipiSec(h,meses){const E=state.ent,t={b:0,fu:0,ba:0,p:0,r:0};
+  const rows=meses.map(i=>{const x=ipiLinha(i);for(const k in t)t[k]+=x[k];return{c:[MES[i-1],num(x.b),num(x.fu),num(x.ba),num(x.p),x.r?num(x.r):'—',num(x.d)]}});
+  if(meses.length>1)rows.push({k:'tot',c:['Total',num(t.b),num(t.fu),num(t.ba),num(t.p),num(t.r),num(t.r-t.p)]});
+  return{h,cols:[{t:'Mês'},{t:'Valor bruto',r:1},{t:`FUNDEB ${pct(E.fundeb)}`,r:1},{t:'Base do PASEP',r:1},{t:`PASEP ${pct(E.aliq)}`,r:1},{t:'Retido no DAF',r:1},{t:'Diferença',r:1}],rows}}
+function relMes(i){
+  const m=state.meses[i]||{v:{},daf:{},src:{},obs:'',pago:''},c=calc(i),E=state.ent,nm=MES[i-1],v=venc(state.ano,i),secs=[],rows=[];
+  for(const b of BLOCOS){const cs=state.contas.filter(x=>x.b===b.id);
+    rows.push({k:'bh',c:[{t:`${b.id} · ${b.nome} — ${b.txt}`,cs:3}]});
+    for(const x of cs)rows.push({c:[x.cod,x.tit+(x.uo&&x.uo!=='—'?` (${x.uo})`:''),num(+m.v[x.id]||0)]});
+    rows.push({k:'st',c:[{t:`Subtotal ${b.id}`,cs:2},num(c[b.id])]});
+    if(b.id==='A2')rows.push({k:'tot',c:[{t:'A = A1 + A2 (receitas que compõem a base)',cs:2},num(c.A)]});
+    if(b.id==='B3')rows.push({k:'tot',c:[{t:'B = B1 + B2 + B3 (exclusões da base)',cs:2},num(c.B)]})}
+  secs.push({h:'1. Base de cálculo',cols:[{t:'Código'},{t:'Conta'},{t:'Valor (R$)',r:1}],w:[36,0,32],rows});
+  const fr=state.fontes.filter(f=>c.porF[f.s]).map(f=>({c:[f.s,f.d,(m.daf[f.s]||[]).filter(x=>+x).map(num).join(' · '),num(c.porF[f.s])]}));
+  if(!fr.length)fr.push({c:[{t:'Sem retenções lançadas no mês.',cs:4}]});
+  fr.push({k:'tot',c:[{t:'E = total retido na fonte',cs:3},num(c.E)]});
+  secs.push({h:'2. PASEP retido na fonte — DAF/STN (art. 2º, § 6º)',cols:[{t:'Fonte'},{t:'Descrição'},{t:'Parcelas (R$)'},{t:'Total (R$)',r:1}],w:[15,52,0,28],rows:fr});
+  secs.push({h:'3. Apuração',cols:[{t:'Item'},{t:'Valor (R$)',r:1}],w:[0,36],rows:[{c:['C = A − B (base de cálculo)',num(c.C)]},{c:[`D = C × ${pct(E.aliq)} (contribuição apurada)`,num(c.D)]},{c:['E = retenções no DAF/STN',num(c.E)]},{k:'hot',c:[c.R>=0?`PASEP a recolher (D − E) · DARF ${E.darf} · vencimento ${fdata(v)}`:'Retenções acima da contribuição (D − E): saldo a compensar',num(c.R)]}]});
+  let n=4;if(+state.ipi[i])secs.push(ipiSec(`${n++}. IPI-Exportação do mês`,[i]));
+  const k=concMes(i);if(k&&(k.rows.length||k.fund)){const ds=d=>d==null?'—':Math.abs(d)<=TOL?'confere':num(d);
+    const rr=k.rows.map(r=>({c:[`${r.c.daf} · ${r.c.d} (receita ${r.c.cod})${r.c.modo==='ipi'?' — bruto reconstituído':r.c.modo==='liq'?' — crédito − débitos':''}`,r.vd==null?'—':num(r.vd),r.vr==null?'—':num(r.vr),ds(r.dif)]}));
+    if(k.fund)rr.push({c:[`FUNDEB · dedução da receita (${E.dedFundeb}) = DAF ${num(k.fund.daf)} + IPI-Exp. ${num(k.fund.ipi)} + fora do DAF ${num(k.fund.fora)}`,num(k.fund.esp),k.fund.vr==null?'—':num(k.fund.vr),ds(k.fund.dif)]});
+    secs.push({h:`${n++}. Conferência das transferências — DAF × receita contabilizada`,cols:[{t:'Transferência'},{t:'DAF (R$)',r:1},{t:'Receita (R$)',r:1},{t:'Diferença',r:1}],w:[0,30,30,22],rows:rr,peq:1})}
+  const orig=Object.entries(m.src||{}).map(([k,o])=>{let it;if(k.startsWith('v:')){const x=state.contas.find(y=>y.id===k.slice(2));it=x?`${x.b} · ${x.cod} · ${x.tit}`:k.slice(2)}else{const[,f,j]=k.split(':');it=`DAF · ${f} · parcela ${+j+1}`}return{c:[it,o]}});
+  if(orig.length)secs.push({h:`${n++}. Origem dos lançamentos`,cols:[{t:'Lançamento'},{t:'Documento de origem'}],w:[72,0],rows:orig,peq:1});
+  if(m.obs)secs.push({h:'Observações',p:m.obs});
+  secs.push({h:'Fundamentação',p:LEI});
+  return{...relCab(),tit:`Memória de cálculo do PASEP — ${nm.toLowerCase()}/${state.ano}`,sub:`Competência ${nm}/${state.ano} · DARF código ${E.darf} · vencimento ${fdata(v)} · ${m.pago?'pago em '+fdata(new Date(m.pago+'T12:00')):c.lanc?'pagamento não registrado':'mês sem apuração'}`,secs,assin:true,orient:'p',arq:`Memoria_PASEP_${normTxt(nm)}_${state.ano}`};
+}
+function relAno(){
+  const rows=linhasAno(),t={A:0,B:0,C:0,D:0,E:0,R:0};rows.forEach(r=>{if(r.c.lanc)for(const k in t)t[k]+=r.c[k]});
+  const n=rows.filter(r=>r.c.lanc).length,secs=[];
+  secs.push({h:'1. Apuração mês a mês',cols:[{t:'Mês'},{t:'Receitas (A)',r:1},{t:'Exclusões (B)',r:1},{t:'Base (C)',r:1},{t:'Contribuição (D)',r:1},{t:'Retido DAF (E)',r:1},{t:'A recolher (D − E)',r:1},{t:'Vencimento'},{t:'Situação'}],
+    rows:[...rows.map(r=>({c:[MES[r.i-1],...(r.c.lanc?[num(r.c.A),num(r.c.B),num(r.c.C),num(r.c.D)]:['—','—','—','—']),r.c.E?num(r.c.E):'—',r.c.lanc?num(r.c.R):'—',fdata(r.v),situacao(r)[0]]})),{k:'tot',c:['Total apurado',num(t.A),num(t.B),num(t.C),num(t.D),num(t.E),num(t.R),{t:`${n} de 12 meses apurados`,cs:2}]}]});
+  const fs=state.fontes.filter(f=>rows.some(r=>r.c.porF[f.s]));
+  if(fs.length)secs.push({h:'2. PASEP retido no DAF/STN por fonte',cols:[{t:'Mês'},...fs.map(f=>({t:f.s,r:1})),{t:'Total (E)',r:1}],
+    rows:[...rows.filter(r=>r.c.E).map(r=>({c:[MES[r.i-1],...fs.map(f=>r.c.porF[f.s]?num(r.c.porF[f.s]):'—'),num(r.c.E)]})),{k:'tot',c:['Total',...fs.map(f=>num(rows.reduce((a,r)=>a+(r.c.porF[f.s]||0),0))),num(t.E)]}]});
+  const mi=[...Array(12)].map((_,k)=>k+1).filter(i=>+state.ipi[i]||calc(i).porF.IPI);
+  if(mi.length)secs.push(ipiSec(`${secs.length+1}. IPI-Exportação`,mi));
+  const al=alertas(true);secs.push({h:`${secs.length+1}. Pontos de atenção`,lista:al.length?al.map(a=>a.t):['Nenhuma inconsistência encontrada nos meses apurados.']});
+  secs.push({h:'Fundamentação',p:LEI});
+  return{...relCab(),tit:`Demonstrativo anual do PASEP — exercício ${state.ano}`,sub:`${n} de 12 meses apurados · contribuição ${brl(t.D)} · retido no DAF ${brl(t.E)} · a recolher ${brl(t.R)}`,secs,assin:true,orient:'l',arq:`Demonstrativo_PASEP_${state.ano}`};
+}
+function relIPI(){
+  const E=state.ent,mi=[...Array(12)].map((_,k)=>k+1).filter(i=>+state.ipi[i]||calc(i).porF.IPI);
+  const secs=[mi.length?ipiSec('1. Memória mensal',mi):{h:'1. Memória mensal',p:'Nenhum valor de IPI-Exportação informado neste exercício.'},
+    {h:'Critério',p:`O FUNDEB retém ${pct(E.fundeb)} do valor bruto da cota-parte do IPI-Exportação; o PASEP de ${pct(E.aliq)} incide sobre o valor restante e é retido pelo Tesouro na distribuição (DAF). O DAF do Banco do Brasil credita o valor já líquido das duas retenções. A coluna “Retido no DAF” vem da apuração de cada mês; a diferença indica retenção diferente do cálculo.`},
+    {h:'Fundamentação',p:'Constituição Federal, art. 159, II e § 3º; LC 61/1989; Lei 14.113/2020 (FUNDEB); Lei 9.715/1998, art. 2º, III e § 6º.'}];
+  return{...relCab(),tit:`Memória do IPI-Exportação — exercício ${state.ano}`,sub:`Cota-parte municipal do IPI-Exportação · FUNDEB ${pct(E.fundeb)} · PASEP ${pct(E.aliq)}`,secs,assin:true,orient:'p',arq:`IPI_Exportacao_PASEP_${state.ano}`};
+}
+function relAtual(){const r=ui.rel||={tipo:'mes',mes:ui.mes};return r.tipo==='ano'?relAno():r.tipo==='ipi'?relIPI():relMes(r.mes||ui.mes)}
+function relCorpo(md){
+  const E=state.ent,ass=x=>esc(x).split('|').map(z=>z.trim()).join('<br>');
+  const tab=sc=>`<table${sc.peq?' class="peq"':''}><thead><tr>${sc.cols.map(c=>`<th${c.r?' class="r"':''}>${esc(c.t)}</th>`).join('')}</tr></thead><tbody>${sc.rows.map(r=>{let ci=0;return`<tr${r.k?` class="k-${r.k}"`:''}>${r.c.map(c=>{const o=c&&typeof c==='object'?c:{t:c},col=sc.cols[ci];ci+=o.cs||1;return`<td${o.cs?` colspan="${o.cs}"`:''}${col?.r&&!o.cs?' class="r"':''}>${esc(o.t)}</td>`}).join('')}</tr>`}).join('')}</tbody></table>`;
+  return`<div class="rh"><b>${esc(md.ente)}</b><span>${esc(md.linha)}</span></div><h2 class="rt">${esc(md.tit)}</h2><p class="rs">${esc(md.sub)}</p>`
+    +md.secs.map(sc=>`<h3>${esc(sc.h)}</h3>${sc.cols?`<div class="scroll">${tab(sc)}</div>`:''}${sc.p?`<p>${esc(sc.p)}</p>`:''}${sc.lista?`<ul>${sc.lista.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}`).join('')
+    +(md.assin?`<p class="local">${esc(E.local?E.local+', ':'')}${extenso(new Date())}.</p><div class="ass">${[E.ass1,E.ass2].filter(Boolean).map(a=>`<div><span></span>${ass(a)}</div>`).join('')}</div>`:'')
+    +`<p class="rodape">Gerado pela Plataforma PASEP em ${esc(new Date().toLocaleString('pt-BR'))}.</p>`;
+}
+function relDoc(md){return`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(md.tit)}</title><style>body{margin:0;padding:16px;background:#e6e6e6}@page{size:A4 ${md.orient==='l'?'landscape':'portrait'};margin:12mm}${PAPER_CSS}.bar{max-width:${md.orient==='l'?1180:860}px;margin:0 auto 12px;text-align:right}.bar button{font:15px Arial,sans-serif;padding:9px 18px;cursor:pointer}@media print{body{background:#fff;padding:0}.bar{display:none}.paper{box-shadow:none;max-width:none;padding:0;margin:0}.paper .scroll{overflow:visible}}</style></head><body><div class="bar"><button onclick="print()">Imprimir</button></div><div class="paper${md.orient==='l'?' l':''}">${relCorpo(md)}</div></body></html>`}
+async function relPDF(md){
+  await need('jspdf');
+  const{jsPDF}=window.jspdf,land=md.orient==='l',doc=new jsPDF({orientation:land?'landscape':'portrait',unit:'mm',format:'a4'});
+  const AT=o=>typeof doc.autoTable==='function'?doc.autoTable(o):window.jspdf_autotable.default(doc,o);
+  const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight(),mg=14,cw=W-2*mg,E=state.ent;
+  const L=x=>String(x??'').replace(/[−–—]/g,'-').replace(/[“”]/g,'"').replace(/[‘’]/g,"'").replace(/…/g,'...').replace(/✓/g,'ok').replace(/≠/g,'<>').replace(/[^\x00-\xFF]/g,'');
+  let y=mg;
+  const txt=(x,size,st='normal',cor=[17,17,17],opt={})=>{doc.setFont('helvetica',st);doc.setFontSize(size);doc.setTextColor(...cor);const lh=size*.3528*1.32;for(const l of doc.splitTextToSize(L(x),cw)){if(y+lh>H-16){doc.addPage();y=mg}doc.text(l,mg,y+lh*.78,opt);y+=lh}};
+  txt(md.ente,12.5,'bold');txt(md.linha,9,'normal',[70,70,70]);doc.setDrawColor(17,17,17);doc.setLineWidth(.5);doc.line(mg,y+1,W-mg,y+1);y+=5;
+  txt(md.tit,14,'bold');txt(md.sub,9.5,'normal',[50,50,50]);
+  for(const sc of md.secs){
+    if(y>H-42){doc.addPage();y=mg}
+    y+=4;txt(sc.h,10.5,'bold');doc.setLineWidth(.25);doc.line(mg,y+.4,W-mg,y+.4);y+=2;
+    if(sc.cols){const cs={};sc.cols.forEach((c,k)=>{cs[k]={halign:c.r?'right':'left'};if(sc.w?.[k])cs[k].cellWidth=sc.w[k]});
+      const body=sc.rows.map(r=>{let ci=0;return r.c.map(c=>{const o=c&&typeof c==='object'?c:{t:c},col=sc.cols[ci];ci+=o.cs||1;const st={halign:col?.r&&!o.cs?'right':'left'};
+        if(r.k==='bh'){st.fontStyle='bold';st.fillColor=[244,244,244]}if(r.k==='st'||r.k==='tot')st.fontStyle='bold';if(r.k==='hot'){st.fontStyle='bold';st.textColor=[176,42,20];st.fontSize=10.5}
+        return{content:L(o.t),colSpan:o.cs||1,styles:st}})});
+      AT({startY:y,margin:{left:mg,right:mg,bottom:16,top:mg},head:[sc.cols.map(c=>({content:L(c.t),styles:{halign:c.r?'right':'left'}}))],body,theme:'plain',
+        styles:{font:'helvetica',fontSize:sc.peq?7.5:land?8:8.5,cellPadding:{top:1.3,bottom:1.3,left:1.6,right:1.6},textColor:[17,17,17],lineColor:[205,205,205],lineWidth:{bottom:.1},overflow:'linebreak',valign:'top'},
+        headStyles:{fontStyle:'bold',fillColor:[236,236,236],lineColor:[130,130,130],lineWidth:{bottom:.3}},columnStyles:cs});
+      y=doc.lastAutoTable.finalY+1}
+    if(sc.p){y+=1.5;txt(sc.p,9)}
+    if(sc.lista)for(const x of sc.lista){y+=.8;txt('- '+x,9)}
+  }
+  if(md.assin){const as=[E.ass1,E.ass2].filter(Boolean);if(y>H-58){doc.addPage();y=mg}
+    y+=8;txt(`${E.local?E.local+', ':''}${extenso(new Date())}.`,9.5);y+=18;
+    const bw=as.length?(cw-14*(as.length-1))/as.length:cw;
+    as.forEach((a,k)=>{const x=mg+k*(bw+14);doc.setDrawColor(17,17,17);doc.setLineWidth(.3);doc.line(x+8,y,x+bw-8,y);doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(17,17,17);L(a).split('|').forEach((l,q)=>doc.text(l.trim(),x+bw/2,y+4.5+q*4,{align:'center'}))})}
+  const np=doc.getNumberOfPages(),ts=new Date().toLocaleString('pt-BR');
+  for(let p=1;p<=np;p++){doc.setPage(p);doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(110,110,110);doc.text(L(`${md.tit} · ${E.nome} · gerado pela Plataforma PASEP em ${ts}`),mg,H-8);doc.text(`Página ${p} de ${np}`,W-mg,H-8,{align:'right'})}
+  return doc.output('blob');
+}
+function renderRel(){
+  const r=ui.rel||={tipo:'mes',mes:ui.mes},md=relAtual();
+  $('#pgsz').textContent=`@page{size:A4 ${md.orient==='l'?'landscape':'portrait'};margin:12mm}`;
+  $('#relBox').innerHTML=`<h1>Relatórios</h1><p class="lead">Confira o documento como ele sai no papel, com a origem de cada valor e espaço para assinaturas. Imprima direto (no diálogo de impressão, escolha “Salvar como PDF” para gerar o arquivo pelo navegador) ou baixe o PDF montado pela plataforma para anexar ao processo.</p>
+  <div class="relbar"><label>Relatório<select data-rel="tipo"><option value="mes"${r.tipo==='mes'?' selected':''}>Memória de cálculo do mês</option><option value="ano"${r.tipo==='ano'?' selected':''}>Demonstrativo anual de ${state.ano}</option><option value="ipi"${r.tipo==='ipi'?' selected':''}>Memória do IPI-Exportação</option></select></label>${r.tipo==='mes'?`<label>Mês<select data-rel="mes">${optsMes(r.mes||ui.mes)}</select></label>`:''}
+  <div class="acts"><button class="pri" data-r="print">Imprimir</button><button data-r="pdf">Baixar PDF</button><button data-r="html">Baixar HTML</button></div></div>
+  <div class="paper${md.orient==='l'?' l':''}">${relCorpo(md)}</div>`;
+}
+const rbox=$('#relBox');
+rbox.addEventListener('change',e=>{const t=e.target,k=t.dataset.rel;if(!k)return;if(k==='tipo')ui.rel.tipo=t.value;else{ui.rel.mes=+t.value;ui.mes=+t.value;gravarPref()}keepFocus(rbox,renderRel)});
+rbox.addEventListener('click',async e=>{const b=e.target.closest('[data-r]');if(!b||b.disabled)return;const md=relAtual();
+  if(b.dataset.r==='print'){try{window.print()}catch{toast('Impressão indisponível aqui; use Baixar PDF.')}}
+  if(b.dataset.r==='html')baixar(md.arq+'.html',relDoc(md),'text/html');
+  if(b.dataset.r==='pdf'){const t0=b.textContent;b.disabled=true;b.innerHTML='<span class="spin"></span>Gerando PDF…';try{baixar(md.arq+'.pdf',await relPDF(md),'application/pdf')}catch(err){toast(err?.message||'Não foi possível gerar o PDF.')}b.disabled=false;b.textContent=t0}
+});
+
+/* ---------- parâmetros ---------- */
+function renderPar(){
+  const E=state.ent;
+  const campo=(k,l,t='text')=>`<label>${l}<input type="${t}" data-ent="${k}" value="${esc(E[k])}"${t==='number'?' step="0.01"':''}></label>`;
+  $('#parBox').innerHTML=`<h1>Parâmetros</h1><p class="lead">Mapa de contas, fontes do DAF e palavras que o leitor de PDF usa para reconhecer cada fundo. As alterações valem para o exercício ${state.ano}; um exercício novo herda os parâmetros do aberto.</p>
+  <section class="sheet"><h2>Ente e cálculo</h2><div class="grid3">${campo('nome','Ente')}${campo('cnpj','CNPJ')}${campo('unid','Unidade')}${campo('aliq','Alíquota PASEP (%)','number')}${campo('fundeb','FUNDEB sobre IPI-Exportação (%)','number')}${campo('darf','Código do DARF')}${campo('dia','Dia do vencimento (antecipa se não for dia útil)','number')}${campo('ipiCod','Código da cota-parte do IPI-Exportação no relatório de receita')}</div></section>
+  <section class="sheet"><h2>Relatórios impressos</h2><p class="note">Aparecem no fim da memória de cálculo e do demonstrativo anual. Use | para quebrar a linha (nome | cargo).</p><div class="grid3">${campo('local','Local')}${campo('ass1','Assinatura 1')}${campo('ass2','Assinatura 2')}</div></section>
+  <section class="sheet"><h2>Mapa de contas da base de cálculo</h2><p class="note">“Ler do PDF” desligado impede que o leitor preencha a conta a partir do relatório de receita (útil para contas de RPPS, cujo código coincide com o total da receita no relatório da Prefeitura).</p>
+   <div class="scroll"><table class="ed"><thead><tr><th>Bloco</th><th>Código</th><th>Título</th><th>Unidade</th><th>Ler do PDF</th><th></th></tr></thead><tbody>${state.contas.map(c=>`<tr><td><b>${c.b}</b></td><td><input data-ct="${c.id}" data-p="cod" value="${esc(c.cod)}" aria-label="Código"></td><td><input data-ct="${c.id}" data-p="tit" value="${esc(c.tit)}" aria-label="Título"></td><td><input data-ct="${c.id}" data-p="uo" value="${esc(c.uo)}" aria-label="Unidade"></td><td style="text-align:center"><input type="checkbox" data-ct="${c.id}" data-p="pdf"${c.pdf!==false?' checked':''} style="width:22px;height:22px;min-height:0" aria-label="Ler do PDF"></td><td><button data-delc="${c.id}" aria-label="Remover conta">Remover</button></td></tr>`).join('')}</tbody></table></div>
+   <div class="acts">${BLOCOS.map(b=>`<button data-addc="${b.id}">+ Conta em ${b.id}</button>`).join('')}</div></section>
+  <section class="sheet"><h2>Fontes do DAF</h2><p class="note">Palavras-chave separadas por ponto e vírgula, sem acentos; o leitor escolhe a fonte pela palavra mais longa encontrada no cabeçalho do fundo.</p>
+   <div class="scroll"><table class="ed"><thead><tr><th>Sigla</th><th>Descrição</th><th>Natureza da receita</th><th>Palavras-chave no PDF</th><th></th></tr></thead><tbody>${state.fontes.map((f,k)=>`<tr><td style="width:90px"><input data-fo="${k}" data-p="s" value="${esc(f.s)}" aria-label="Sigla"></td><td><input data-fo="${k}" data-p="d" value="${esc(f.d)}" aria-label="Descrição"></td><td><input data-fo="${k}" data-p="nat" value="${esc(f.nat)}" aria-label="Natureza"></td><td><input data-fo="${k}" data-p="kw" value="${esc(f.kw)}" aria-label="Palavras-chave"></td><td><button data-delf="${k}">Remover</button></td></tr>`).join('')}</tbody></table></div>
+   <div class="acts"><button data-addf="1">+ Fonte</button></div></section>
+  <section class="sheet"><h2>Conferência DAF × receita</h2><p class="note">Liga cada fundo do DAF (a sigla no início do cabeçalho do fundo, como FPM, ICS ou FEB) ao código em que a receita é contabilizada. “Crédito bruto” compara com o CRÉDITO FUNDO do DAF; “crédito − débitos” com o valor líquido (FUNDEB recebido); “IPI-Exportação” reconstitui o bruto a partir do crédito líquido. A conferência não altera o cálculo do PASEP.</p>
+   <div class="grid3">${campo('dedFundeb','Código da dedução do FUNDEB no relatório de receita')}${campo('fundebFora','Receitas com FUNDEB retido fora do DAF (códigos separados por ;)')}</div>
+   <div class="scroll" style="margin-top:14px"><table class="ed"><thead><tr><th>Fundo no DAF</th><th>Descrição</th><th>Código da receita</th><th>Comparar com</th><th></th></tr></thead><tbody>${(state.conc||[]).map((c,k)=>`<tr><td style="width:100px"><input data-cc="${k}" data-p="daf" value="${esc(c.daf)}" aria-label="Fundo no DAF"></td><td><input data-cc="${k}" data-p="d" value="${esc(c.d)}" aria-label="Descrição"></td><td><input data-cc="${k}" data-p="cod" value="${esc(c.cod)}" aria-label="Código da receita"></td><td><select data-cc="${k}" data-p="modo" aria-label="Comparar com">${[['cred','crédito bruto'],['liq','crédito − débitos'],['ipi','IPI-Exportação (bruto)']].map(([v,l])=>`<option value="${v}"${c.modo===v?' selected':''}>${l}</option>`).join('')}</select></td><td><button data-delcc="${k}">Remover</button></td></tr>`).join('')}</tbody></table></div>
+   <div class="acts"><button data-addcc="1">+ Ligação</button></div></section>
+  ${secNuvem()}
+  <section class="sheet"><h2>Dados</h2><p class="note">${store.modo==='nuvem'?`O backup (.json) é uma cópia do exercício ${state.ano} fora da nuvem: guarde um ao fechar cada mês.`:'Os dados ficam salvos neste navegador, neste computador. Baixe o backup com frequência, principalmente antes de limpar o navegador ou trocar de computador; para continuar em outra máquina, abra a plataforma lá e use “Restaurar backup”.'} ${ultBkp(state.ano)?`Último backup de ${state.ano} baixado neste navegador em ${fdata(new Date(ultBkp(state.ano)))}.`:`Nenhum backup de ${state.ano} baixado neste navegador ainda.`} A planilha PASEP (.xlsx) também pode ser importada em Importar PDF.</p>
+   <div class="acts"><button class="pri" data-go="xlsx">Exportar planilha Excel</button><button data-go="json">Baixar backup (.json)</button><label class="drop" style="padding:0 16px;min-height:44px;display:inline-grid;border-width:1px;border-style:solid;color:var(--ink);font-weight:500"><span style="font-size:16px">Restaurar backup (.json)</span><input type="file" accept=".json,application/json" id="bkIn"></label><button class="danger" data-a="zerar">Apagar dados de ${state.ano}</button></div></section>`;
+}
+function secNuvem(){
+  const nv=window.PasepNuvem;if(!nv)return'';
+  if(store.modo==='nuvem'){const i=nv.info();return`<section class="sheet" id="secNuvem"><h2>Nuvem</h2><p class="note">Conectado como <b>${esc(store.email)}</b> ao projeto Firebase <b>${esc(i.projeto||'')}</b>. Cada exercício fica em um documento do Cloud Firestore e aparece, atualizado, em todos os computadores em que alguém entrar com uma conta liberada nas regras de acesso. Sem internet, as alterações ficam neste aparelho e são enviadas quando a conexão voltar. Evite duas pessoas alterando o mesmo exercício ao mesmo tempo: vale a última gravação.${store.info&&store.info.em?` Última gravação de ${state.ano}: ${hhmm(store.info.em)}${store.info.por?' por '+esc(store.info.por):''}.`:''}</p>
+   <div class="acts"><button data-nv="regras">Regras de acesso (e-mails liberados)</button><button data-nv="config">Configuração do Firebase</button><button data-nv="sair">Sair</button></div></section>`}
+  return`<section class="sheet" id="secNuvem"><h2>Nuvem</h2><p class="note">A plataforma está usando só este navegador. Conectada ao Firebase, guarda cada exercício no Cloud Firestore, com login Google, e mostra os mesmos dados em qualquer computador. Ao conectar, os exercícios que ainda não existirem na nuvem são enviados a partir deste navegador.</p>
+   <div class="acts"><button class="pri" data-nv="nuvem">Conectar à nuvem</button></div></section>`;
+}
+const par=$('#parBox');
+par.addEventListener('change',async e=>{const t=e.target;
+  if(t.dataset.ent){state.ent[t.dataset.ent]=t.type==='number'?+t.value:t.value;salvar();keepFocus(par,render);return}
+  if(t.dataset.ct){const c=state.contas.find(x=>x.id===t.dataset.ct);c[t.dataset.p]=t.type==='checkbox'?t.checked:t.value;salvar();return}
+  if(t.dataset.cc){const c=state.conc[+t.dataset.cc],p=t.dataset.p;c[p]=p==='daf'?normTxt(t.value).replace(/[^A-Z0-9]/g,'').slice(0,6):t.value;if(p==='daf')t.value=c.daf;salvar();return}
+  if(t.dataset.fo){const f=state.fontes[+t.dataset.fo],p=t.dataset.p;let v=t.value;
+    if(p==='s'){v=normTxt(v).replace(/[^A-Z0-9]/g,'').slice(0,6);if(!v||state.fontes.some((x,k)=>x.s===v&&k!==+t.dataset.fo)){toast('Sigla vazia ou repetida.');return renderPar()}
+      const old=f.s;for(const m of Object.values(state.meses)){if(m.daf[old]){m.daf[v]=m.daf[old];delete m.daf[old]}for(const k of Object.keys(m.src))if(k.startsWith(`daf:${old}:`)){m.src[k.replace(`daf:${old}:`,`daf:${v}:`)]=m.src[k];delete m.src[k]}}}
+    f[p]=v;salvar();return}
+  if(t.id==='bkIn'&&t.files[0]){try{const s=migrar(JSON.parse(await t.files[0].text()));if(!s.meses||!s.contas)throw 0;if(!await perguntar('Restaurar o backup?',`<p>Substitui todos os dados de ${state.ano} pelo backup ${esc(t.files[0].name)} (exercício ${esc(s.ano)}).</p>`,'Restaurar'))return;const u=marcoUndo();s.ano=state.ano;state=s;salvar();render();toast('Backup restaurado.',u)}catch{toast('Arquivo de backup inválido.')}}
+});
+par.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.nv){const nv=window.PasepNuvem,a=b.dataset.nv;if(a==='sair'){flush();nv.sair()}else if(a==='regras')nv.mostrarRegras();else if(a==='config')nv.trocarConfig();else if(a==='nuvem'){flush();nv.usarNuvem()}return}
+  if(b.dataset.addc){const bl=b.dataset.addc,n=Math.max(0,...state.contas.filter(x=>x.b===bl).map(x=>+x.id.split('-')[1]||0))+1,pos=state.contas.map(x=>x.b).lastIndexOf(bl);state.contas.splice(pos<0?state.contas.length:pos+1,0,{id:bl+'-'+n,b:bl,cod:'',tit:'Nova conta',uo:'',pdf:bl!=='B3'});salvar();renderPar()}
+  if(b.dataset.delc){const id=b.dataset.delc,usada=Object.values(state.meses).some(m=>+m.v[id]);if(usada&&!await perguntar('Remover a conta?','<p>Há valores lançados nesta conta em algum mês; eles deixam de entrar no cálculo. Você poderá desfazer logo em seguida.</p>','Remover'))return;const u=marcoUndo();state.contas=state.contas.filter(x=>x.id!==id);for(const m of Object.values(state.meses))delete m.v[id];salvar();renderPar();toast('Conta removida.',u)}
+  if(b.dataset.addcc){state.conc.push({daf:'',d:'Nova ligação',cod:'',modo:'cred'});salvar();renderPar()}
+  if(b.dataset.delcc){const u=marcoUndo();state.conc.splice(+b.dataset.delcc,1);salvar();renderPar();toast('Ligação removida.',u)}
+  if(b.dataset.addf){let k=1;while(state.fontes.some(f=>f.s==='NF'+k))k++;state.fontes.push({s:'NF'+k,d:'Nova fonte',nat:'',kw:''});salvar();renderPar()}
+  if(b.dataset.delf){const f=state.fontes[+b.dataset.delf];const usada=Object.values(state.meses).some(m=>(m.daf[f.s]||[]).some(x=>+x));if(usada&&!await perguntar(`Remover a fonte ${f.s}?`,'<p>Há retenções lançadas nesta fonte; elas deixam de entrar no cálculo. Você poderá desfazer logo em seguida.</p>','Remover'))return;const u=marcoUndo();state.fontes.splice(+b.dataset.delf,1);salvar();renderPar();toast('Fonte removida.',u)}
+  if(b.dataset.a==='zerar'){if(!await perguntar(`Apagar os dados de ${state.ano}?`,'<p>Apaga valores, DAF e IPI de todos os meses do exercício. Os parâmetros ficam. Você poderá desfazer logo em seguida.</p>','Apagar tudo'))return;const u=marcoUndo();state.meses={};state.ipi={};salvar();render();toast('Dados apagados.',u)}
+});
+
+/* ---------- início ---------- */
+ui.ano=lerPref().ano||2026;
+if(lerPref().mes){ui.mes=lerPref().mes;ui.mesFix=true}
+const h0=location.hash.slice(1);ui.view=VIEWS.includes(h0)?h0:'painel';
+iniciarStore();
+addEventListener('pagehide',()=>{if(store.ready)flush()});
+addEventListener('beforeunload',e=>{if(store.ready&&store.timer){flush();if(store.modo==='nuvem')e.preventDefault()}});
+}
+</script>
+<!--@VENDOR@-->
+<!--@WEB-->
+<script>if('serviceWorker' in navigator&&isSecureContext&&/^https?:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))</script>
+<!--/@WEB-->
+</body>
+</html>
