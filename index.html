@@ -193,7 +193,8 @@ details.fund{padding:0 0 6px}details.fund summary{cursor:pointer;padding:8px 0;f
 @media(max-width:600px){.pecas li{grid-template-columns:30px minmax(0,1fr)}.pecas .ac{grid-column:2;justify-content:flex-start}}
 /* relatórios, visualizador do PDF e impressão */
 .verif{display:flex;flex-wrap:wrap;gap:12px 14px;align-items:end;margin:-6px 0 6px}.verif label{flex:1 1 320px}.verif input{font-family:ui-monospace,Menlo,Consolas,monospace}.verif .btnf{min-height:44px}.vres{margin:0 0 18px;min-height:1.2em}.sigbar{margin:0 0 16px;padding:10px 14px;border:1px solid var(--line);border-radius:10px}.sigbar p{margin:4px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.sigbar p.note{display:block;margin-top:8px}.vres p{margin:0 0 8px;max-width:95ch}.vres p b{color:var(--ink)}.vres a{color:inherit}
+.sigbar p.note{display:block;margin-top:8px}
+.ress{margin-top:10px;padding:10px 14px;border:1px dashed var(--line);border-radius:10px}.ress .chk{margin-top:0}.ress label:not(.chk){display:block;margin-top:10px}.vres p{margin:0 0 8px;max-width:95ch}.vres p b{color:var(--ink)}.vres a{color:inherit}
 #qrDlg .f{width:min(520px,calc(100vw - 24px));box-sizing:border-box}#qrDlg video{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#000;border-radius:6px}#qrDlg .note{margin:10px 0 0}
 .relbar{display:flex;flex-wrap:wrap;gap:12px 14px;align-items:end;margin:0 0 20px}.relbar label{min-width:220px}.relbar .acts{margin:0}
 details.pdfv{padding:0 18px 6px}.pdfv summary,.txt summary{cursor:pointer;padding:11px 0;font-weight:500}
@@ -1451,18 +1452,20 @@ function renderProc(){
   const [sAp,sCt]=signatarios();
   const slot=(p,n)=>{const a=A[p.k],acc=p.img?'.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png':'.pdf,application/pdf',opc=(p.k==='ipi'&&!ipiReq)||(p.k==='darf'&&c.R<=0);
     return`<li><b class="n">${n}</b><div><span class="nm">${esc(pecaNome(p))}</span><small>${esc(p.orig)}${opc?' · opcional neste mês':''}</small>${a?`<small class="${a.tipo==='?'||a.img?'warn':'okc'}">${esc(a.nome)} · ${esc(desc(p,a))}</small>`:''}</div><div class="ac"><label class="btnf"><input type="file" data-slot="${p.k}" accept="${acc}">${a?'Trocar':'Anexar'}</label>${a?`<button data-rm="${p.k}">Retirar</button>`:''}</div></li>`};
+  const Rp=ressalvaDe(i),ext10=!pend.length?['será emitido','okc']:Rp?['será emitido com ressalva: a justificativa sai no despacho','warn']:['sai quando não houver pendências, ou com a ressalva marcada abaixo da lista de conferência','warn'];
+  const ressBox=!pend.length?'':`<div class="ress"><label class="chk"><input type="checkbox" data-pp="comRessalva"${pr.comRessalva?' checked':''}><span>Arquivar com ressalva, mesmo com ${pend.length>1?'as pendências':'a pendência'}: o despacho registra a ressalva e a justificativa, e o termo de arquivamento é emitido.</span></label>${pr.comRessalva?`<label>Justificativa da ressalva (sai no despacho e na lista de conferência)<textarea data-pp="ressalva" rows="3" maxlength="400" placeholder="ex.: Recibo da DCTFWeb ainda não disponível no e-CAC; será juntado por termo de juntada.">${esc(pr.ressalva||'')}</textarea></label>`:''}</div>`;
   box.innerHTML=`<h1>Processo de arquivamento</h1>
-  <p class="lead">Monta num único PDF o processo do PASEP de uma competência: capa e índice, comunicação de abertura, memória de cálculo, relatórios de suporte, DARF, recibo da declaração, lista de conferência e, sem pendências, o despacho e o termo de arquivamento. Todas as folhas saem numeradas, com campo de rubrica.</p>
+  <p class="lead">Monta num único PDF o processo do PASEP de uma competência: capa e índice, comunicação de abertura, memória de cálculo, relatórios de suporte, DARF, recibo da declaração, lista de conferência e o despacho e termo de arquivamento (sem pendências ou, com elas, no arquivamento com ressalva justificada). Todas as folhas saem numeradas, com campo de rubrica.</p>
   <div class="procbar"><label>Competência<select data-pp="mes">${optsMes(i)}</select></label><label>Nº da CI<input data-pp="ci" value="${esc(pr.ci||'')}" placeholder="ex.: 042" autocomplete="off"></label><label>Nº do processo<input data-pp="num" value="${esc(pr.num||'')}" placeholder="______/${state.ano}" autocomplete="off"></label><label>Autuado em<input type="date" data-pp="aut" value="${esc(pr.aut||'')}"></label><label>DARF pago em<input type="date" data-pp="pago" value="${esc(m.pago||'')}"></label></div>
   <div class="procg">
    <div class="sheet"><h2>Peças do processo</h2>
     <label class="drop pdrop"><input type="file" multiple data-auto="1" accept=".pdf,application/pdf"><strong>Solte aqui os PDFs de ${nm}</strong><span>Comparativo, DAF, repasse de IPI, DARF e recibo: cada arquivo é reconhecido e juntado na peça certa</span></label>
     ${proc.lendo?`<p><span class="spin"></span>Lendo ${proc.lendo} ${proc.lendo>1?'arquivos':'arquivo'}…</p>`:''}
     <ol class="pecas">${gen(1,'Capa e índice','Plataforma PASEP')}${ciLogin()?ciPeca():gen(2,`Comunicação interna nº ${ciNum(pr.ci)}`,`Assinada por ${E.ciNome||'(defina em Parâmetros)'}`,timbUso()?[`no timbrado ${timb.d?timb.d.nome:'padrão da Secretaria'}${E.ciNome?' · assinatura eletrônica por hash':''}`,'okc']:['sem timbrado: carregue o .docx em Parâmetros','warn'])}${memPeca()}
-    ${PECAS.map((p,k)=>slot(p,k+4)).join('')}${genLogin(9,'Lista de conferência','proc:lista:'+i,[sCt])||gen(9,'Lista de conferência','Plataforma PASEP')}${genLogin(10,'Despacho e termo de arquivamento','proc:termo:'+i,[sAp,sCt],pend.length?['sai quando não houver pendências','warn']:['será emitido','okc'])||gen(10,'Despacho e termo de arquivamento','Plataforma PASEP',pend.length?['sai quando não houver pendências','warn']:['será emitido','okc'])}</ol>
+    ${PECAS.map((p,k)=>slot(p,k+4)).join('')}${genLogin(9,'Lista de conferência','proc:lista:'+i,[sCt])||gen(9,'Lista de conferência','Plataforma PASEP')}${genLogin(10,'Despacho e termo de arquivamento','proc:termo:'+i,[sAp,sCt],ext10)||gen(10,'Despacho e termo de arquivamento','Plataforma PASEP',ext10)}</ol>
     <p class="note">Os arquivos anexados ficam só nesta tela enquanto ela está aberta; não são salvos. Nº do processo, data de autuação e data de pagamento ficam salvos no mês.</p></div>
    <div class="sheet"><h2>Lista de conferência</h2><div class="scroll"><table class="ledger ck stack"><thead><tr><th>Verificação</th><th>Resultado</th><th>Situação</th></tr></thead><tbody>${ck.map(x=>`<tr><td>${esc(x.t)}</td><td>${esc(x.v)}</td><td><span class="sx ${x.s}">${esc(x.lab||SX[x.s])}</span></td></tr>`).join('')}</tbody></table></div>
-    <p class="${pend.length?'warn':'okc'}" style="font-size:15px;margin-top:14px">${pend.length?`Em instrução: ${pend.length} ${pend.length>1?'pendências':'pendência'}. O PDF sai sem o despacho e o termo de arquivamento.`:'Completo: o PDF sai com o despacho e o termo de arquivamento.'}</p>
+    <p class="${pend.length?'warn':'okc'}" style="font-size:15px;margin-top:14px">${!pend.length?'Completo: o PDF sai com o despacho e o termo de arquivamento.':Rp?`Arquivamento com ressalva: ${pend.length} ${pend.length>1?'pendências':'pendência'}. O PDF sai com o despacho, que registra a ressalva e a justificativa, e o termo de arquivamento.`:`Em instrução: ${pend.length} ${pend.length>1?'pendências':'pendência'}. O PDF sai sem o despacho e o termo de arquivamento${pr.comRessalva?'; para arquivar com ressalva, escreva a justificativa (pelo menos 10 caracteres)':''}.`}</p>${ressBox}
     <div class="acts"><button class="pri" data-pg="1"${proc.gerando?' disabled':''}>${proc.gerando?'<span class="spin"></span>Montando o processo…':'Gerar processo em PDF'}</button><button data-ci="1">Baixar só a CI</button></div></div>
   </div>`;
 }
@@ -1473,7 +1476,7 @@ pbox.addEventListener('change',e=>{const t=e.target;
   const k=t.dataset.pp;if(!k)return;
   if(k==='mes'){proc.mes=+t.value;ui.mes=proc.mes;gravarPref()}
   else if(k==='pago'){M(proc.mes).pago=t.value;salvar()}
-  else{const m=M(proc.mes);m.proc={...(m.proc||{}),[k]:t.value.trim()};salvar()}
+  else{const m=M(proc.mes);m.proc={...(m.proc||{}),[k]:t.type==='checkbox'?(t.checked?'1':''):t.value.trim()};salvar()}
   keepFocus(pbox,renderProc)});
 pbox.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.rm){delete proc.ane[b.dataset.rm];renderProc()}if(b.dataset.pg&&!proc.gerando)gerarProcesso();if(b.dataset.ci)baixarCI(proc.mes||ui.mes,PECAS.filter(p=>proc.ane[p.k]).map(p=>p.k),true).catch(err=>toast('Não foi possível gerar a CI: '+(err?.message||err)));
   if(b.dataset.cia==='pedir')ciPedir(proc.mes||ui.mes);if(b.dataset.cia==='assinar'&&!proc.assinando)assinarCI(proc.mes||ui.mes);
@@ -1497,15 +1500,15 @@ function assinarPDF(w,as,o={}){as=as.map(a=>a.filter(Boolean)).filter(a=>a.lengt
     ls.forEach((l,q)=>{doc.setFont('helvetica',q?'normal':'bold');doc.setFontSize(sz);doc.text(pdfL(l),tx,w.y+4.6+q*lh,{align:esq?'left':'center'})});hm=Math.max(hm,ls.length)});
   w.y+=6+hm*lh;return y0}
 const sigLin=s=>[s.nome||'Nome: ______________________',crcTxt(s.crc)||'CRC: ________________',s.papel];
-function pdfCapa(i,lista,total,ok,np,fl){
+function pdfCapa(i,lista,total,ok,np,fl,R=''){
   const doc=novoPDF(),w=escritor(doc),E=state.ent,c=calc(i),pr=(state.meses[i]||{}).proc||{},v=venc(state.ano,i),comp=`${MES[i-1].toLowerCase()}/${state.ano}`,nproc=pr.num||'______/'+state.ano;
   w.t(E.nome,16,'bold');w.t(`CNPJ ${E.cnpj} · ${E.unid}`,10,'normal',{cor:[70,70,70]});w.esp(2);w.linha();w.esp(34);
   w.t('PROCESSO ADMINISTRATIVO',11,'normal',{align:'center',cor:[90,90,90]});w.esp(2);w.t('Nº '+nproc,24,'bold',{align:'center'});w.esp(1);
   w.t('Autuado em '+(pr.aut?fdata(new Date(pr.aut+'T12:00')):'___/___/'+state.ano),11,'normal',{align:'center'});w.esp(26);
   const conf=lista.find(p=>p.conf),campos=[['ASSUNTO','Apuração e recolhimento da contribuição para o PASEP'],['COMPETÊNCIA',comp],['FUNDAMENTO','Lei nº 9.715/1998, art. 2º, III, e art. 8º, III'],
     ['VALOR',c.R>0?`${brl(c.R)} · DARF código ${E.darf} · vencimento ${fdata(v)}`:`sem saldo a recolher: retenções de ${brl(c.E)} cobrem a contribuição de ${brl(c.D)}`],['FOLHAS',`${total}, em volume único`],
-    ['SITUAÇÃO',ok?'Instruído para arquivamento':`Em instrução: ${np} ${np>1?'pendências':'pendência'} na lista de conferência (fls. ${fl(conf)})`]];
-  ATB(doc,{startY:w.y,margin:{left:w.mg,right:w.mg},body:campos.map(([a,b],k)=>[{content:pdfL(a),styles:{fontStyle:'bold',textColor:[90,90,90]}},{content:pdfL(b),styles:k===5?{fontStyle:'bold',textColor:ok?[29,107,58]:[176,42,20]}:{}}]),theme:'plain',
+    ['SITUAÇÃO',ok?'Instruído para arquivamento':R?`Arquivado com ressalva: ${np} ${np>1?'pendências':'pendência'} na lista de conferência (fls. ${fl(conf)}), com justificativa no despacho`:`Em instrução: ${np} ${np>1?'pendências':'pendência'} na lista de conferência (fls. ${fl(conf)})`]];
+  ATB(doc,{startY:w.y,margin:{left:w.mg,right:w.mg},body:campos.map(([a,b],k)=>[{content:pdfL(a),styles:{fontStyle:'bold',textColor:[90,90,90]}},{content:pdfL(b),styles:k===5?{fontStyle:'bold',textColor:ok?[29,107,58]:R?[140,90,0]:[176,42,20]}:{}}]),theme:'plain',
     styles:{font:'helvetica',fontSize:11,cellPadding:{top:3.2,bottom:3.2,left:2,right:2},textColor:[17,17,17],lineColor:[200,200,200],lineWidth:{bottom:.2}},columnStyles:{0:{cellWidth:38}}});
   doc.addPage();w.y=w.topo;
   w.t('ÍNDICE DAS PEÇAS',14,'bold');w.t(`Processo nº ${nproc} · PASEP · competência ${comp} · ${E.nome}`,9.5,'normal',{cor:[70,70,70]});w.esp(4);
@@ -1736,34 +1739,40 @@ async function timbSalvar(T){const j=T?JSON.stringify(T):'';if(j.length>900000)t
   if(store.modo==='nuvem'&&store.nv?.gravarDoc)store.nv.gravarDoc('timbrado',j).catch(e=>toast(e&&e.code==='permission_denied'?'Sem permissão para gravar o timbrado na nuvem: confira as regras de acesso do Firestore.':'Não foi possível enviar o timbrado à nuvem; ele ficou guardado neste navegador.'))}
 const timbResumo=T=>{const n=ps=>({i:ps.reduce((a,p)=>a+p.ims.length+p.runs.filter(r=>r.img).length,0),t:ps.filter(p=>p.runs.some(r=>!r.img&&String(r.t||r.f||'').trim())).length}),c=n(T.cab),r=n(T.rod),f=x=>`${x.i} ${x.i===1?'imagem':'imagens'} e ${x.t} ${x.t===1?'linha':'linhas'} de texto`;return`cabeçalho com ${f(c)}; rodapé com ${f(r)}`};
 /* conteúdo assinado da lista de conferência e do despacho e termo (sem datas: a data é a da assinatura) */
-function confMd(i,ck,ok){const np=ck.filter(x=>x.s==='erro'||x.s==='pend').length;
-  return{...relCab(),tit:'Lista de conferência',sub:`PASEP · competência ${MES[i-1].toLowerCase()}/${state.ano} · ${ok?'todas as verificações conferem: processo apto para arquivamento':`${np} ${np>1?'pendências':'pendência'}: processo em instrução`}`,
-    secs:[{h:'Verificações',cols:[{t:'Verificação'},{t:'Resultado'},{t:'Situação'}],rows:ck.map(x=>({c:[x.t,x.v,x.lab||SX[x.s]]}))}]}}
-function despachoTxt(i,darfP,fl){const E=state.ent,c=calc(i),comp=`${MES[i-1].toLowerCase()}/${state.ano}`;
-  return c.R>0?`Apurada a contribuição para o PASEP da competência ${comp} em ${brl(c.D)}, deduzidas as retenções na fonte de ${brl(c.E)} (Lei 9.715/1998, art. 2º, § 6º), e recolhido o saldo de ${brl(c.R)} por meio do DARF ${E.darf} (fls. ${fl(darfP)}), encaminhem-se os autos ao arquivo.`
-    :`Apurada a contribuição para o PASEP da competência ${comp} em ${brl(c.D)}, integralmente coberta pelas retenções na fonte de ${brl(c.E)} (Lei 9.715/1998, art. 2º, § 6º), sem saldo a recolher, encaminhem-se os autos ao arquivo.`}
-function termoMd(i,darfP,total,fl){const pr=(state.meses[i]||{}).proc||{};
-  return{...relCab(),tit:'Despacho e termo de arquivamento',sub:`PASEP · competência ${MES[i-1].toLowerCase()}/${state.ano} · processo nº ${pr.num||'______/'+state.ano}`,
-    secs:[{h:'Despacho',p:despachoTxt(i,darfP,fl)},{h:'Termo de arquivamento',p:`Arquivamento deste processo, com ${total} folhas numeradas e rubricadas, observado o prazo de guarda aplicável.`}]}}
+function confMd(i,ck,ok,R=''){const np=ck.filter(x=>x.s==='erro'||x.s==='pend').length;
+  return{...relCab(),tit:'Lista de conferência',sub:`PASEP · competência ${MES[i-1].toLowerCase()}/${state.ano} · ${ok?'todas as verificações conferem: processo apto para arquivamento':`${np} ${np>1?'pendências':'pendência'}: ${R?'arquivamento com ressalva':'processo em instrução'}`}`,
+    secs:[{h:'Verificações',cols:[{t:'Verificação'},{t:'Resultado'},{t:'Situação'}],rows:ck.map(x=>({c:[x.t,x.v,x.lab||SX[x.s]]}))},...(!ok&&R?[{h:'Ressalva',p:R}]:[])]}}
+/* arquivamento com ressalva: havendo pendências, o processo vai ao arquivo se a opção estiver marcada e houver justificativa (sai no despacho) */
+const ressalvaDe=i=>{const pr=(state.meses[i]||{}).proc||{},t=String(pr.ressalva||'').trim();return pr.comRessalva&&t.length>=10?t:''};
+const fimPonto=t=>/[.!?…]$/.test(t)?t:t+'.';
+/* o: {R: justificativa da ressalva, np: pendências, confP: peça da lista de conferência} */
+function despachoTxt(i,darfP,fl,o={}){const E=state.ent,c=calc(i),comp=`${MES[i-1].toLowerCase()}/${state.ano}`,
+    fim=o.R?`encaminhem-se os autos ao arquivo, com ressalva quanto ${o.np>1?`às ${o.np} pendências apontadas`:'à pendência apontada'} na lista de conferência (fls. ${fl(o.confP)}), pelo seguinte motivo: ${fimPonto(o.R)}`:'encaminhem-se os autos ao arquivo.';
+  return c.R>0?`Apurada a contribuição para o PASEP da competência ${comp} em ${brl(c.D)}, deduzidas as retenções na fonte de ${brl(c.E)} (Lei 9.715/1998, art. 2º, § 6º), e recolhido o saldo de ${brl(c.R)} por meio do DARF ${E.darf} (fls. ${fl(darfP)}), ${fim}`
+    :`Apurada a contribuição para o PASEP da competência ${comp} em ${brl(c.D)}, integralmente coberta pelas retenções na fonte de ${brl(c.E)} (Lei 9.715/1998, art. 2º, § 6º), sem saldo a recolher, ${fim}`}
+function termoMd(i,darfP,total,fl,o={}){const pr=(state.meses[i]||{}).proc||{};
+  return{...relCab(),tit:'Despacho e termo de arquivamento',sub:`PASEP · competência ${MES[i-1].toLowerCase()}/${state.ano} · processo nº ${pr.num||'______/'+state.ano}${o.R?' · arquivamento com ressalva':''}`,
+    secs:[{h:'Despacho',p:despachoTxt(i,darfP,fl,o)},{h:'Termo de arquivamento',p:`Arquivamento deste processo, com ${total} folhas numeradas e rubricadas, observado o prazo de guarda aplicável.`}]}}
 const diaTermo=d=>`${d.getDate()===1?'Ao primeiro dia':`Aos ${d.getDate()} dias`} de ${MES[d.getMonth()].toLowerCase()} de ${d.getFullYear()}`;
-function pdfConferencia(i,ck,ok,L=null){
+function pdfConferencia(i,ck,ok,L=null,R=''){
   const doc=novoPDF(),w=escritor(doc),E=state.ent,cor={ok:[29,107,58],erro:[176,42,20],pend:[176,42,20],aviso:[140,90,0]},np=ck.filter(x=>x.s==='erro'||x.s==='pend').length;
   w.t('LISTA DE CONFERÊNCIA',14,'bold');w.t(`PASEP · competência ${MES[i-1].toLowerCase()}/${state.ano} · ${E.nome}`,9.5,'normal',{cor:[70,70,70]});w.esp(4);
   ATB(doc,{startY:w.y,margin:{left:w.mg,right:w.mg,top:26,bottom:18},head:[['Verificação','Resultado','Situação']],body:ck.map(x=>[pdfL(x.t),pdfL(x.v),{content:pdfL(x.lab||SX[x.s]),styles:{fontStyle:'bold',textColor:cor[x.s]}}]),theme:'plain',
     styles:{font:'helvetica',fontSize:9.5,cellPadding:2.2,textColor:[17,17,17],lineColor:[205,205,205],lineWidth:{bottom:.15},valign:'top'},headStyles:{fontStyle:'bold',fillColor:[236,236,236]},columnStyles:{0:{cellWidth:68},2:{cellWidth:24}}});
   w.y=doc.lastAutoTable.finalY+7;
-  w.t(ok?'Todas as verificações conferem. Processo apto para arquivamento.':`Há ${np} ${np>1?'pendências':'pendência'}. O processo permanece em instrução; o despacho e o termo de arquivamento não foram emitidos.`,10.5,'bold',{cor:ok?[29,107,58]:[176,42,20]});
+  if(!ok&&R){w.t(`Há ${np} ${np>1?'pendências':'pendência'}. O processo segue para o arquivo com ressalva, conforme o despacho.`,10.5,'bold',{cor:[140,90,0]});w.esp(2);w.t(`Justificativa da ressalva: ${fimPonto(R)}`,10,'normal',{lh:1.5})}
+  else w.t(ok?'Todas as verificações conferem. Processo apto para arquivamento.':`Há ${np} ${np>1?'pendências':'pendência'}. O processo permanece em instrução; o despacho e o termo de arquivamento não foram emitidos.`,10.5,'bold',{cor:ok?[29,107,58]:[176,42,20]});
   const its=L?L.A.sig.filter(sigLogin).map(s=>({s,st:sigSitu(s,L.chave)})):[],stC=its.find(x=>x.s.papel===signatarios()[1].papel)?.st;
   w.esp(3);w.t(`Conferido em ${fdata(stC&&stC.st==='ok'&&stC.a.em?stC.a.em:new Date())}.`,10);w.esp(L?12:20);assinarPDF(w,[sigLin(signatarios()[1])]);
   if(L)rodapeLogin(w,L.A.h,its);
   return doc;
 }
-function pdfTermo(i,darfP,total,fl,L=null){
+function pdfTermo(i,darfP,total,fl,L=null,o={}){
   const doc=novoPDF(),w=escritor(doc),E=state.ent,ano=new Date().getFullYear(),[ap,ct]=signatarios();
   const its=L?L.A.sig.filter(sigLogin).map(s=>({s,st:sigSitu(s,L.chave)})):[],sit=x=>its.find(y=>y.s.papel===x.papel)?.st,stC=sit(ct);
   const todos=L&&[ap,ct].filter(x=>x.nome).every(x=>sit(x)?.st==='ok'),ult=todos?its.map(x=>x.st.a.em||new Date()).sort((a,b)=>b-a)[0]:null;
   w.t('DESPACHO',14,'bold');w.esp(5);
-  w.t(despachoTxt(i,darfP,fl),11,'normal',{lh:1.6});
+  w.t(despachoTxt(i,darfP,fl,o),11,'normal',{lh:o.R?1.45:1.6});
   w.esp(8);w.t(stC&&stC.st==='ok'?`${E.local?E.local+', ':''}${extenso(stC.a.em||new Date())}.`:`${E.local?E.local+', ':''}____ de ____________________ de ${ano}.`,11);w.esp(L?10:22);assinarPDF(w,[sigLin(ct)]);
   w.esp(L?8:12);w.linha();w.esp(L?8:12);
   w.t('TERMO DE ARQUIVAMENTO',14,'bold');w.esp(5);
@@ -1794,7 +1803,7 @@ async function gerarProcesso(){
   let ck=procChecks(i),pend=ck.filter(x=>x.s==='erro'||x.s==='pend'),ok=!pend.length;
   /* assinatura com login de quem gera: a memória de cálculo, se for signatário dela, e, sem outras pendências, a lista de conferência e o despacho e termo */
   const mdM=relMes(i),memEu=relAssin(mdM).sig.filter(s=>souSig(s)&&sigSitu(s,'rel:'+mdM.arq).st!=='ok');
-  const okSemMem=!ck.some(x=>(x.s==='erro'||x.s==='pend')&&!(x.mem&&memEu.some(s=>s.papel===x.mem)));
+  const R=ressalvaDe(i),okSemMem=!!R||!ck.some(x=>(x.s==='erro'||x.s==='pend')&&!(x.mem&&memEu.some(s=>s.papel===x.mem)));
   const pecasEu=[...(memEu.length?['a memória de cálculo']:[]),...(okSemMem&&souSig(sCt)?['a lista de conferência']:[]),...(okSemMem&&(souSig(sAp)||souSig(sCt))?['o despacho e termo de arquivamento']:[])];
   let assinar=false;
   if(pecasEu.length){const b=$('#dlg [data-v="no"]'),o=b.textContent;b.textContent='Gerar sem assinar';
@@ -1805,19 +1814,25 @@ async function gerarProcesso(){
     const{PDFDocument,StandardFonts,rgb}=window.PDFLib;
     if(assinar&&memEu.length){const A=relAssin(mdM),reg=relReg(mdM);for(const s of A.sig.filter(x=>memEu.some(y=>y.papel===x.papel)))await assinarSig(reg,'rel:'+mdM.arq,s);
       ck=procChecks(i);pend=ck.filter(x=>x.s==='erro'||x.s==='pend');ok=!pend.length}
-    const cfM=confMd(i,ck,ok),cfA=relAssin(cfM,[sCt]),cfL=sigLogin(sCt)?{A:cfA,chave:'proc:lista:'+i}:null;
-    if(cfL&&assinar&&ok&&souSig(sCt)&&sigSitu(cfA.sig[0],cfL.chave).st!=='ok')await assinarSig(docReg(cfA,'conferencia',`Lista de conferência · PASEP ${MES[i-1].toLowerCase()}/${state.ano}`),cfL.chave,cfA.sig[0]);
-    const mem=await relPDFDoc(relMes(i),{topo:24}),conf=pdfConferencia(i,ck,ok,cfL);
+    /* fin: sai o despacho e termo (sem pendências ou, com elas, arquivamento com ressalva) */
+    const Rr=ok?'':R,fin=ok||!!Rr;
+    const cfM=confMd(i,ck,ok,Rr),cfA=relAssin(cfM,[sCt]),cfL=sigLogin(sCt)?{A:cfA,chave:'proc:lista:'+i}:null;
+    if(cfL&&assinar&&fin&&souSig(sCt)&&sigSitu(cfA.sig[0],cfL.chave).st!=='ok')await assinarSig(docReg(cfA,'conferencia',`Lista de conferência · PASEP ${MES[i-1].toLowerCase()}/${state.ano}`),cfL.chave,cfA.sig[0]);
+    const mem=await relPDFDoc(relMes(i),{topo:24}),conf=pdfConferencia(i,ck,ok,cfL,Rr);
     const ciA=PECAS.filter(p=>proc.ane[p.k]).map(p=>p.k);if(!ciLogin())ciRegistrar(i,ciA);else if(ciSitu(i).st==='ok')emitirCI(i,ciSitu(i).C,true);const ci=pdfCI(i,ciA);
     const lista=[{nome:'Capa e índice',orig:'Plataforma PASEP',pags:2},{nome:`Comunicação interna nº ${ciNum(pr.ci)}`,orig:E.ciDe||'Contabilidade',pags:ci.getNumberOfPages(),doc:ci},{nome:'Memória de cálculo do PASEP',orig:'Plataforma PASEP',pags:mem.getNumberOfPages(),doc:mem},
       ...PECAS.filter(p=>proc.ane[p.k]).map(p=>({nome:pecaNome(p),orig:p.orig,pags:proc.ane[p.k].pags,ane:proc.ane[p.k],k:p.k})),
-      {nome:'Lista de conferência',orig:'Plataforma PASEP',pags:conf.getNumberOfPages(),doc:conf,conf:1},...(ok?[{nome:'Despacho e termo de arquivamento',orig:'Plataforma PASEP',pags:1,termo:1}]:[])];
-    let f=1;for(const p of lista){p.ini=f;p.fim=f+p.pags-1;f+=p.pags}const total=f-1,fl=p=>p?(p.ini===p.fim?String(p.ini):`${p.ini}–${p.fim}`):'?';
-    lista[0].doc=pdfCapa(i,lista,total,ok,pend.length,fl);
+      {nome:'Lista de conferência',orig:'Plataforma PASEP',pags:conf.getNumberOfPages(),doc:conf,conf:1},...(fin?[{nome:'Despacho e termo de arquivamento',orig:'Plataforma PASEP',pags:1,termo:1}]:[])];
+    let total=0;const fl=p=>p?(p.ini===p.fim?String(p.ini):`${p.ini}–${p.fim}`):'?';
+    const numerar=()=>{let f=1;for(const p of lista){p.ini=f;p.fim=f+p.pags-1;f+=p.pags}total=f-1;lista[0].doc=pdfCapa(i,lista,total,ok,pend.length,fl,Rr)};numerar();
     const tm=lista.find(p=>p.termo);
-    if(tm){const darfP=lista.find(p=>p.k==='darf'),tmA=relAssin(termoMd(i,darfP,total,fl),[sAp,sCt]),ch='proc:termo:'+i,tmL=tmA.sig.some(sigLogin)?{A:tmA,chave:ch}:null;
+    if(tm){const darfP=lista.find(p=>p.k==='darf'),o={R:Rr,np:pend.length,confP:lista.find(p=>p.conf)},ch='proc:termo:'+i;
+      const tmMd=()=>relAssin(termoMd(i,darfP,total,fl,o),[sAp,sCt]),tmLd=A=>A.sig.some(sigLogin)?{A,chave:ch}:null;
+      /* o despacho e termo citam o total de folhas: conta as folhas dele antes de assinar (o rodapé da assinatura tem altura fixa) */
+      for(let k=0;k<2;k++){const n=pdfTermo(i,darfP,total,fl,tmLd(tmMd()),o).getNumberOfPages();if(n===tm.pags)break;tm.pags=n;numerar()}
+      const tmA=tmMd(),tmL=tmLd(tmA);
       if(tmL&&assinar)for(const s of tmA.sig)if(souSig(s)&&sigSitu(s,ch).st!=='ok')await assinarSig(docReg(tmA,'termo',`Despacho e termo de arquivamento · PASEP ${MES[i-1].toLowerCase()}/${state.ano}`),ch,s);
-      tm.doc=pdfTermo(i,darfP,total,fl,tmL);tm.pags=tm.doc.getNumberOfPages()}
+      tm.doc=pdfTermo(i,darfP,total,fl,tmL,o)}
     const out=await PDFDocument.create();
     for(const p of lista){if(p.doc){const src=await PDFDocument.load(p.doc.output('arraybuffer'));(await out.copyPages(src,src.getPageIndices())).forEach(g=>out.addPage(g))}else await juntarAnexo(out,p.ane)}
     if(out.getPageCount()!==total)throw new Error(`a contagem de folhas não fechou (${out.getPageCount()} × ${total})`);

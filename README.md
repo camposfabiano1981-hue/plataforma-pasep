@@ -72,8 +72,14 @@ monta o processo de arquivamento do mês com a CI no timbrado.
    Solte os PDFs de uma vez: cada um é reconhecido e juntado na peça certa. A lista de
    conferência confere os relatórios com a apuração (TOTAL do Comparativo, contas, retenções do
    DAF, IPI nas quatro fontes, DARF = D − E, vencimento, pagamento e recibo). Com pendências,
-   o PDF sai "em instrução", sem despacho e termo. O número da CI, o número do processo, a data
-   de autuação e a data de pagamento ficam salvos no mês. Os anexos não são salvos.
+   o PDF sai "em instrução", sem despacho e termo, a menos que se marque **Arquivar com
+   ressalva** (abaixo da lista de conferência) e se escreva a justificativa (de 10 a 400
+   caracteres). Aí o processo sai com o despacho e termo: o despacho encaminha os autos ao arquivo
+   "com ressalva quanto à pendência apontada na lista de conferência (fls. …), pelo seguinte
+   motivo: …", a lista de conferência traz a justificativa e a capa mostra "Arquivado com
+   ressalva". A ressalva entra no conteúdo assinado e na conferência pública. O número da CI, o
+   número do processo, a data de autuação, a data de pagamento e a ressalva ficam salvos no mês.
+   Os anexos não são salvos.
 5. **Painel**: exporta a planilha Excel (mesmo formato da PASEP_PMC_v3, com fórmulas) e
    baixa o backup (.json).
 
