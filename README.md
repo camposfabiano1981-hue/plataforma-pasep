@@ -198,7 +198,10 @@ publicadas de novo), cada um assina com o próprio login, como na CI:
    login**. A memória de cálculo também pode ser assinada na peça 3 da aba **Processo**. Quem
    assina recebe o aviso ao entrar, e o **Painel** mostra as memórias com processo em andamento
    que aguardam assinatura. Se a mesma pessoa for responsável pela apuração e contador
-   responsável, um clique assina os dois papéis (o botão mostra "2 papéis").
+   responsável, um clique assina os dois papéis (o botão mostra "2 papéis"). O botão só aparece
+   para quem entra com o e-mail do papel: a faixa mostra com qual login cada papel pendente
+   precisa ser assinado, e **Parâmetros** avisa se o mesmo nome estiver com e-mails diferentes
+   nos dois papéis.
 2. **Lista de conferência** (contador) e **despacho e termo de arquivamento** (os dois): são
    assinados quando a própria pessoa gera o processo. **Gerar processo** pergunta **Assinar e
    gerar** ou **Gerar sem assinar**. A memória de cálculo, se ainda faltar a assinatura dela, é
