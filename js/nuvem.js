@@ -1,7 +1,8 @@
 /*
  * Plataforma PASEP — conexão com o Firebase (Google).
  *
- * Login com a conta Google e dados no Cloud Firestore, atualizados em tempo real entre os computadores e guardados
+ * Login com a conta Google ou com um link de acesso enviado ao e-mail (para quem não tem conta Google), e dados no
+ * Cloud Firestore, atualizados em tempo real entre os computadores e guardados
  * no aparelho quando estiver sem internet (cache persistente do Firestore). Um documento por exercício:
  *   pasep/{ente}/exercicios/{ano} = { ano, json, salvoEm, salvoPor }
  * Quem pode ler e gravar é definido pelas regras do Firestore (lista de e-mails), geradas na tela de regras.
@@ -9,8 +10,13 @@
  * Conferência pública por QR code: cada relatório ou CI emitido fica em pasep/{ente}/autenticidade/{código}, que
  * qualquer pessoa lê pelo código (página verificar.html), e quem emitiu fica em pasep/{ente}/emissoes/{código}, só para a equipe.
  *
+ * Assinatura da CI com login: quem assina entra com o próprio login e grava pasep/{ente}/assinaturas/{código}
+ * = { nome, cargo, ato, uid, provedor, em, ... }. As regras só deixam essa conta criar a assinatura, com o nome dela, o
+ * método de login do token (Google ou link no e-mail) e a hora do servidor; ninguém altera nem apaga. A equipe acompanha
+ * as assinaturas do exercício; o público lê uma pelo código.
+ *
  * Expõe window.PasepNuvem, usado pelo index.html: iniciar(), ouvir(), gravar(), anos(), lerDoc(), gravarDoc(),
- * registrarEmissao(), lerAutenticidade(), info(), sair(),
+ * registrarEmissao(), lerAutenticidade(), assinar(), ouvirAssinaturas(), lerAssinatura(), regrasAssinatura(), assinantes(), info(), sair(),
  * mostrarRegras(), trocarConfig(), usarNuvem() e regras(). Antes de liberar a plataforma, mostra em #porta a
  * configuração, o login e as regras, se faltarem. Quem preferir pode usar a plataforma só no navegador.
  */
@@ -21,6 +27,8 @@
   const BASE_SDK = 'https://www.gstatic.com/firebasejs/' + VERSAO_SDK + '/';
   const CHAVE_CFG = 'pasep:firebase';
   const CHAVE_EMAILS = 'pasep:emails';
+  const CHAVE_ASSINANTES = 'pasep:assinantes';
+  const CHAVE_LINK = 'pasep:linkEmail';
   const CHAVE_MODO = 'pasep:modo';
   const CAMPOS = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId'];
   const CONF_SITE = window.PASEP_NUVEM || {};
@@ -59,18 +67,62 @@
     return cfg;
   }
 
-  /** Regras de segurança: só os e-mails liberados, com login Google verificado, leem e gravam as apurações;
-   *  qualquer pessoa lê um registro da conferência pública pelo código, sem poder listar os demais. */
-  function regras(emails) {
-    const lista = emails.map((e) => "'" + String(e).trim().toLowerCase().replace(/['"\\\s]/g, '') + "'").join(', ');
+  const limparEmail = (e) => String(e || '').trim().toLowerCase().replace(/['"\\\s]/g, '');
+  const emailValido = (e) => /^[^@\s'"\\]+@[^@\s'"\\]+\.[^@\s'"\\]+$/.test(e);
+  /** Literal de texto nas regras do Firestore; fora do ASCII vai como \uXXXX (o compilador das regras toma o apóstrofo tipográfico por aspas). */
+  const literal = (t) => "'" + String(t).replace(/[\\']/g, (c) => '\\' + c).replace(/[^\x20-\x7e]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')) + "'";
+  /** Quem assina com o próprio login: [{email, nome}] válidos, sem repetir o e-mail. */
+  function listaAssinantes(as) {
+    const vistos = new Set();
+    return (as || []).map((a) => ({ email: limparEmail(a && a.email), nome: String((a && a.nome) || '').trim() }))
+      .filter((a) => emailValido(a.email) && a.nome && !vistos.has(a.email) && vistos.add(a.email));
+  }
+
+  /** Regras de segurança:
+   *  - equipe: só os e-mails liberados, com login verificado (conta Google ou link no e-mail), leem e gravam as apurações;
+   *  - assinatura com login: só a conta de quem assina cria a assinatura, com o próprio nome, o método de login do token e a
+   *    hora do servidor; ninguém altera nem apaga;
+   *  - conferência pública: qualquer pessoa lê um registro (e a assinatura) pelo código, sem poder listar os demais.
+   *  Quem assina entra automaticamente na equipe, para ler a apuração que assina. */
+  function regras(emails, assinantes) {
+    const ass = listaAssinantes(assinantes);
+    const equipe = [...new Set([...(emails || []).map(limparEmail), ...ass.map((a) => a.email)].filter(emailValido))];
+    const lista = (equipe.length ? equipe : ['seu-email@gmail.com']).map(literal).join(', ');
+    const quem = ass.length
+      ? '      return request.auth != null\n' +
+        '        && request.auth.token.email_verified == true\n' +
+        '        && (' + ass.map((a) => '\n          (request.auth.token.email.lower() == ' + literal(a.email) + ' && request.resource.data.nome == ' + literal(a.nome) + ')').join(' ||') + '\n        );\n'
+      : '      return false; // ninguém assina com login: defina o e-mail em Parâmetros › Comunicação interna (CI)\n';
     return "rules_version = '2';\n" +
       'service cloud.firestore {\n' +
       '  match /databases/{database}/documents {\n' +
-      '    // Plataforma PASEP: só estes e-mails (login Google verificado) leem e gravam as apurações.\n' +
-      '    match /pasep/{ente}/{documento=**} {\n' +
-      '      allow read, write: if request.auth != null\n' +
+      '    // Equipe da Plataforma PASEP: só estes e-mails (login verificado: conta Google ou link no e-mail) leem e gravam as apurações.\n' +
+      '    function equipe() {\n' +
+      '      return request.auth != null\n' +
       '        && request.auth.token.email_verified == true\n' +
       '        && request.auth.token.email.lower() in [' + lista + '];\n' +
+      '    }\n' +
+      '    // Assinatura da CI com o próprio login: só esta conta assina, sempre com este nome.\n' +
+      '    function assinante() {\n' + quem +
+      '    }\n' +
+      '    match /pasep/{ente} {\n' +
+      '      allow read, write: if equipe();\n' +
+      '    }\n' +
+      '    // Apurações, timbrado e registros das emissões (as assinaturas têm regra própria, logo abaixo).\n' +
+      '    match /pasep/{ente}/{colecao}/{documento=**} {\n' +
+      "      allow read, write: if equipe() && colecao != 'assinaturas';\n" +
+      '    }\n' +
+      '    // Assinaturas com login: quem assina cria a sua, com o método de login e a hora do servidor; ninguém altera nem apaga.\n' +
+      '    // A equipe consulta as do exercício; qualquer pessoa lê uma pelo código, na conferência pública.\n' +
+      '    match /pasep/{ente}/assinaturas/{codigo} {\n' +
+      "      allow get: if codigo.matches('^[0-9a-f]{64}$');\n" +
+      '      allow list: if equipe();\n' +
+      '      allow create: if assinante()\n' +
+      "        && codigo.matches('^[0-9a-f]{64}$')\n" +
+      "        && request.resource.data.keys().hasOnly(['v', 'tipo', 'ano', 'chave', 'titulo', 'nome', 'cargo', 'ato', 'dt', 'anexos', 'uid', 'provedor', 'em'])\n" +
+      '        && request.resource.data.uid == request.auth.uid\n' +
+      '        && request.resource.data.provedor == request.auth.token.firebase.sign_in_provider\n' +
+      '        && request.resource.data.em == request.time;\n' +
       '    }\n' +
       '    // Conferência pública dos relatórios e das CIs pelo QR code: lê um registro pelo código, sem listar os demais.\n' +
       '    match /pasep/{ente}/autenticidade/{codigo} {\n' +
@@ -88,12 +140,20 @@
     p.hidden = false; document.documentElement.classList.add('locked'); p.scrollTop = 0;
   }
   function fecharPorta() { const p = $('#porta'); if (!p) return; p.hidden = true; p.innerHTML = ''; document.documentElement.classList.remove('locked'); }
-  function erroTexto(e) {
+  function erroTexto(e, link) {
     const c = String((e && e.code) || '');
+    if (link && c === 'auth/operation-not-allowed') return 'O login por link no e-mail não está ativado. No console do Firebase, em Authentication › Método de login, ative E-mail/senha e, dentro dele, Link do e-mail (login sem senha).';
     const T = {
       'auth/popup-closed-by-user': 'A janela do Google foi fechada antes de concluir o login.',
       'auth/cancelled-popup-request': 'O login foi cancelado. Tente de novo.',
       'auth/unauthorized-domain': `Este endereço (${location.hostname}) não está autorizado no Firebase. Em Authentication › Configurações › Domínios autorizados, adicione-o.`,
+      'auth/unauthorized-continue-uri': `Este endereço (${location.hostname}) não está autorizado no Firebase. Em Authentication › Configurações › Domínios autorizados, adicione-o.`,
+      'auth/invalid-email': 'O e-mail não é válido ou não é o mesmo para o qual o link foi enviado.',
+      'auth/missing-email': 'Digite o e-mail.',
+      'auth/invalid-action-code': 'Este link de acesso já foi usado ou não vale mais. Peça um novo.',
+      'auth/expired-action-code': 'Este link de acesso expirou. Peça um novo.',
+      'auth/quota-exceeded': 'O Firebase atingiu o limite diário de e-mails com link de acesso (no plano gratuito, 5 por dia). Tente amanhã ou entre com Google.',
+      'auth/too-many-requests': 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.',
       'auth/operation-not-allowed': 'O login com Google não está ativado. Em Authentication › Método de login, ative o Google.',
       'auth/network-request-failed': 'Sem internet para entrar. Verifique a conexão.',
       'auth/invalid-api-key': 'A chave da API do firebaseConfig está errada. Cole a configuração de novo.',
@@ -114,10 +174,10 @@
     const atual = config();
     porta(`<section class="sheet">
       <h1>Conectar ao Firebase</h1>
-      <p class="note">As apurações ficam no Cloud Firestore de um projeto Firebase só do PASEP (plano gratuito). Faça isto uma vez; depois, qualquer computador entra com a conta Google liberada.</p>
+      <p class="note">As apurações ficam no Cloud Firestore de um projeto Firebase só do PASEP (plano gratuito). Faça isto uma vez; depois, qualquer computador entra com o e-mail liberado (conta Google ou link no e-mail).</p>
       <ol>
         <li>Abra <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">console.firebase.google.com</a> e crie um projeto (por exemplo, <code>pasep-corumba</code>). O Google Analytics pode ficar desligado.</li>
-        <li><b>Authentication</b>: toque em <b>Vamos começar</b>, abra <b>Método de login</b> e ative o <b>Google</b>.</li>
+        <li><b>Authentication</b>: toque em <b>Vamos começar</b>, abra <b>Método de login</b> e ative o <b>Google</b>. Para quem não tem conta Google, ative também <b>E-mail/senha</b> com a opção <b>Link do e-mail (login sem senha)</b>.</li>
         <li>Ainda em Authentication, <b>Configurações › Domínios autorizados</b>: adicione <code>${esc(location.hostname || 'o endereço da plataforma')}</code>.</li>
         <li><b>Firestore Database</b>: crie o banco (edição Standard, local <code>southamerica-east1</code> São Paulo, modo de produção).</li>
         <li><b>Configurações do projeto › Geral › Seus aplicativos</b>: toque em <code>&lt;/&gt;</code> (Web), dê um apelido, toque em <b>Registrar app</b> e copie o objeto <code>firebaseConfig</code>.</li>
@@ -141,12 +201,22 @@
   function telaLogin(msg) {
     porta(`<section class="sheet">
       <h1>Entrar</h1>
-      <p class="note">Use a sua conta Google. Só os e-mails liberados nas regras de acesso do Firestore veem e alteram as apurações.</p>
+      <p class="note">Entre com a conta Google ou receba um link de acesso no e-mail. Só os e-mails liberados nas regras de acesso do Firestore veem e alteram as apurações.</p>
       <div><button type="button" class="g-btn" id="nv-google">${G}Entrar com Google</button></div>
       <p class="err" id="nv-err" role="alert">${esc(msg || '')}</p>
+    </section>
+    <section class="sheet">
+      <h2>Sem conta Google</h2>
+      <p class="note">Digite o seu e-mail e toque em <b>Enviar link de acesso</b>. Abra o e-mail neste mesmo computador e navegador e toque no link: a plataforma abre já com você conectado, sem senha. Depois disso, o login fica guardado neste navegador.</p>
+      <label for="nv-email">E-mail</label>
+      <input id="nv-email" type="email" autocomplete="email" inputmode="email" spellcheck="false" placeholder="nome@exemplo.gov.br" value="${esc(ler(CHAVE_LINK, '') || '')}">
+      <p class="err" id="nv-err-link" role="alert"></p>
+      <div class="acts"><button type="button" id="nv-link">Enviar link de acesso</button></div>
       <p class="note">Projeto Firebase: <code>${esc(fb ? fb.cfg.projectId : '')}</code> · <a href="#" id="nv-trocar">trocar configuração</a> · <a href="#" id="nv-sem">usar só neste navegador</a></p>
     </section>`);
     $('#nv-google').onclick = entrar;
+    $('#nv-link').onclick = enviarLink;
+    $('#nv-email').onkeydown = (e) => { if (e.key === 'Enter') enviarLink(); };
     $('#nv-trocar').onclick = (e) => { e.preventDefault(); telaConfig(true); };
     $('#nv-sem').onclick = (e) => { e.preventDefault(); gravarLocal(CHAVE_MODO, 'local'); location.reload(); };
   }
@@ -163,21 +233,80 @@
     }
   }
 
+  /* ------------------------------------------------------------ link de acesso no e-mail (sem senha) */
+
+  /** Endereço da plataforma, sem parâmetros: é para onde o link do e-mail volta. */
+  const enderecoApp = () => location.href.split(/[?#]/)[0];
+  async function enviarLink() {
+    const campo = $('#nv-email'), err = $('#nv-err-link'), b = $('#nv-link');
+    const email = limparEmail(campo && campo.value);
+    if (!emailValido(email)) { err.textContent = 'Digite um e-mail válido.'; return; }
+    err.textContent = ''; b.disabled = true; b.textContent = 'Enviando…';
+    try {
+      await fb.m.auth.sendSignInLinkToEmail(fb.auth, email, { url: enderecoApp(), handleCodeInApp: true });
+      gravarLocal(CHAVE_LINK, email);
+      telaLinkEnviado(email);
+    } catch (e) { err.textContent = erroTexto(e, true); b.disabled = false; b.textContent = 'Enviar link de acesso'; }
+  }
+  function telaLinkEnviado(email) {
+    porta(`<section class="sheet">
+      <h1>Confira o seu e-mail</h1>
+      <p class="note">Enviamos um link de acesso para <b>${esc(email)}</b>. Abra o e-mail neste mesmo computador e navegador e toque no link: a plataforma abre já com você conectado.</p>
+      <ul class="note"><li>O link vale uma só vez.</li><li>Se não chegar em alguns minutos, procure na caixa de spam ou lixo eletrônico. O remetente é o Firebase (noreply@${esc(fb ? fb.cfg.authDomain : '')}).</li><li>Se abrir o link em outro aparelho ou navegador, a plataforma pede para confirmar o e-mail.</li></ul>
+      <div class="acts"><button type="button" id="nv-voltar-login">Voltar</button></div>
+    </section>`);
+    $('#nv-voltar-login').onclick = () => telaLogin();
+  }
+  /** Tira do endereço os parâmetros do link (código de uso único). */
+  function limparLink() { try { history.replaceState(null, '', enderecoApp() + location.hash); } catch (e) { /* sem history */ } }
+  let linkAndamento = false;
+  /** Conclui a entrada pelo link do e-mail. Aberto em outro navegador, pede o e-mail (exigência do Firebase, contra links repassados). */
+  async function concluirLink(email) {
+    linkAndamento = true;
+    email = email || ler(CHAVE_LINK, '');
+    if (!email) { telaConfirmarEmail(); return; }
+    porta(`<section class="sheet"><h1>Entrando…</h1><p class="note">Conferindo o link de acesso de <b>${esc(email)}</b>.</p></section>`);
+    try {
+      await fb.m.auth.signInWithEmailLink(fb.auth, email, location.href);
+      gravarLocal(CHAVE_LINK, null); limparLink();
+    } catch (e) {
+      linkAndamento = false;
+      if (String(e && e.code) === 'auth/invalid-email') { telaConfirmarEmail(erroTexto(e, true)); return; }
+      limparLink(); telaLogin(erroTexto(e, true));
+    }
+  }
+  function telaConfirmarEmail(msg) {
+    porta(`<section class="sheet">
+      <h1>Confirme o seu e-mail</h1>
+      <p class="note">O link de acesso foi aberto em outro aparelho ou navegador. Digite o e-mail para o qual ele foi enviado.</p>
+      <label for="nv-email">E-mail</label>
+      <input id="nv-email" type="email" autocomplete="email" inputmode="email" spellcheck="false" placeholder="nome@exemplo.gov.br">
+      <p class="err" id="nv-err" role="alert">${esc(msg || '')}</p>
+      <div class="acts"><button type="button" class="pri" id="nv-confirmar">Entrar</button><button type="button" id="nv-cancelar">Cancelar</button></div>
+    </section>`);
+    const ir = () => { const e = limparEmail($('#nv-email').value); if (!emailValido(e)) { $('#nv-err').textContent = 'Digite um e-mail válido.'; return; } concluirLink(e); };
+    $('#nv-confirmar').onclick = ir;
+    $('#nv-email').onkeydown = (e) => { if (e.key === 'Enter') ir(); };
+    $('#nv-cancelar').onclick = () => { linkAndamento = false; limparLink(); telaLogin(); };
+  }
+
   function telaRegras(voltavel) {
     const meu = (usuario && usuario.email || '').toLowerCase();
     const salvos = ler(CHAVE_EMAILS, []);
-    const lista = [meu, ...salvos.filter((e) => e !== meu)].filter(Boolean);
+    const ass = listaAssinantes(ler(CHAVE_ASSINANTES, []));
+    const lista = [meu, ...salvos.filter((e) => e !== meu && !ass.some((a) => a.email === e))].filter(Boolean);
     porta(`<section class="sheet">
       <h1>Liberar o acesso no Firestore</h1>
       <p class="note">${voltavel ? 'Regras para colar no console do Firebase. Para incluir ou tirar alguém, altere a lista de e-mails e publique as regras de novo.' : `O Firebase ainda não liberou o e-mail <b>${esc(meu)}</b>. Publique as regras abaixo uma vez; depois é só entrar.`}</p>
-      <label for="nv-emails">E-mails Google liberados (um por linha)</label>
+      <label for="nv-emails">E-mails liberados, um por linha (cada pessoa entra com a conta Google ou com o link no e-mail)</label>
       <textarea id="nv-emails" rows="4" spellcheck="false" autocomplete="off" placeholder="contador@gmail.com&#10;assistente@gmail.com">${esc(lista.join('\n'))}</textarea>
+      <p class="note">${ass.length ? `Assina a CI com o próprio login: ${ass.map((a) => `<b>${esc(a.nome)}</b> (${esc(a.email)})`).join(', ')}. Entra na equipe automaticamente; só essa conta consegue assinar, e sempre com esse nome. Se mudar o nome ou o e-mail em Parâmetros › Comunicação interna, publique as regras de novo.` : 'Ninguém assina a CI com o próprio login: a CI sai com a assinatura eletrônica por hash. Para exigir o login de quem assina, informe o e-mail Google dessa pessoa em Parâmetros › Comunicação interna (CI) e volte aqui.'}</p>
       <label for="nv-regras">Regras</label>
       <textarea id="nv-regras" rows="13" readonly spellcheck="false"></textarea>
       <ol>
         <li>No <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">console do Firebase</a>, abra <b>Firestore Database</b> e a aba <b>Regras</b>.</li>
         <li>Apague o conteúdo, cole as regras e toque em <b>Publicar</b>.</li>
-        <li>Volte aqui e toque em <b>Já publiquei</b>. As outras pessoas entram no mesmo endereço com a conta Google delas.</li>
+        <li>Volte aqui e toque em <b>Já publiquei</b>. As outras pessoas entram no mesmo endereço com a conta Google ou com o link de acesso no e-mail.</li>
       </ol>
       <p class="err" id="nv-err" role="alert"></p>
       <div class="acts"><button type="button" class="pri" id="nv-copiar">Copiar regras</button>${voltavel ? '<button type="button" id="nv-voltar">Voltar à plataforma</button>' : '<button type="button" id="nv-de-novo">Já publiquei</button>'}<button type="button" id="nv-sair">Sair e trocar de conta</button></div>
@@ -185,7 +314,7 @@
     const atualizar = () => {
       const es = [...new Set($('#nv-emails').value.split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s'"]+@[^@\s'"]+\.[^@\s'"]+$/.test(x)))];
       gravarLocal(CHAVE_EMAILS, es);
-      $('#nv-regras').value = regras(es.length ? es : ['seu-email@gmail.com']);
+      $('#nv-regras').value = regras(es, ass);
     };
     $('#nv-emails').oninput = atualizar; atualizar();
     $('#nv-copiar').onclick = () => {
@@ -241,21 +370,67 @@
   /* Conferência pública: registro de cada emissão, pelo código de verificação (SHA-256 do conteúdo). */
   const refAut = (h) => fb.m.fs.doc(fb.fs, 'pasep', ENTE, 'autenticidade', String(h));
   /** Registra a emissão r = {h, tipo, titulo, ano, chave, conteudo, assinaturas}; a anterior do mesmo documento fica marcada como substituída. */
+  const dadosAut = (r, em) => ({ v: 1, tipo: r.tipo, titulo: r.titulo, ano: Number(r.ano), chave: r.chave, conteudo: r.conteudo, assinaturas: r.assinaturas || [], emitidoEm: em, substituidoPor: '' });
+  const dadosEmissao = (r, em) => ({ tipo: r.tipo, titulo: r.titulo, ano: Number(r.ano), chave: r.chave, emitidoEm: em, emitidoPor: (usuario && usuario.email) || '' });
   function registrarEmissao(r, anterior) {
     const fs = fb.m.fs, b = fs.writeBatch(fb.fs), em = fs.serverTimestamp();
-    b.set(refAut(r.h), { v: 1, tipo: r.tipo, titulo: r.titulo, ano: Number(r.ano), chave: r.chave, conteudo: r.conteudo, assinaturas: r.assinaturas || [], emitidoEm: em, substituidoPor: '' });
-    b.set(fs.doc(fb.fs, 'pasep', ENTE, 'emissoes', String(r.h)), { tipo: r.tipo, titulo: r.titulo, ano: Number(r.ano), chave: r.chave, emitidoEm: em, emitidoPor: (usuario && usuario.email) || '' });
+    b.set(refAut(r.h), dadosAut(r, em));
+    b.set(fs.doc(fb.fs, 'pasep', ENTE, 'emissoes', String(r.h)), dadosEmissao(r, em));
     const p = b.commit();
     if (anterior && anterior !== r.h) p.then(() => fs.updateDoc(refAut(anterior), { substituidoPor: r.h, substituidoEm: fs.serverTimestamp() })).catch(() => { /* a anterior pode não estar registrada */ });
     return p.catch((e) => { throw erroDb(e); });
   }
   /** Lê o registro de uma emissão: {existe, titulo, emitidoEm, substituidoPor, substituidoEm}. */
   async function lerAutenticidade(h) {
-    const dt = (x) => (x && typeof x.toDate === 'function' ? x.toDate() : null);
     try {
       const s = await fb.m.fs.getDoc(refAut(h)); if (!s.exists()) return { existe: false };
-      const d = s.data(); return { existe: true, titulo: d.titulo || '', emitidoEm: dt(d.emitidoEm), substituidoPor: d.substituidoPor || '', substituidoEm: dt(d.substituidoEm) };
+      const d = s.data(); return { existe: true, titulo: d.titulo || '', emitidoEm: dataDe(d.emitidoEm), substituidoPor: d.substituidoPor || '', substituidoEm: dataDe(d.substituidoEm) };
     } catch (e) { throw erroDb(e); }
+  }
+  /* Assinatura com login: pasep/{ente}/assinaturas/{código}, criada só pela conta de quem assina (regras do Firestore). */
+  const refAss = (h) => fb.m.fs.doc(fb.fs, 'pasep', ENTE, 'assinaturas', String(h));
+  const dataDe = (x) => (x && typeof x.toDate === 'function' ? x.toDate() : null);
+  function lerAss(id, d) {
+    return { h: id, tipo: d.tipo || '', ano: Number(d.ano) || 0, chave: d.chave || '', titulo: d.titulo || '', nome: d.nome || '', cargo: d.cargo || '', ato: d.ato || '',
+      dt: d.dt || '', anexos: Array.isArray(d.anexos) ? d.anexos : [], uid: d.uid || '', provedor: d.provedor || '', em: dataDe(d.em) };
+  }
+  /** Lê a assinatura de um documento: {existe, nome, cargo, ato, em, ...}. */
+  async function lerAssinatura(h) {
+    try { const s = await fb.m.fs.getDoc(refAss(h)); return s.exists() ? { existe: true, ...lerAss(s.id, s.data({ serverTimestamps: 'estimate' })) } : { existe: false }; }
+    catch (e) { throw erroDb(e); }
+  }
+  /** Assina, com a conta em uso, o documento r = {h, tipo, titulo, ano, chave, conteudo, assinaturas, nome, cargo, ato, dt, anexos}:
+   *  grava a assinatura e o registro da conferência pública numa só operação. Já assinado com o mesmo código: devolve a assinatura existente. */
+  async function assinar(r, anterior) {
+    const fs = fb.m.fs;
+    const ja = await lerAssinatura(r.h);
+    if (ja.existe) return { ...ja, ja: true };
+    try {
+      const tk = await usuario.getIdTokenResult();
+      const b = fs.writeBatch(fb.fs), em = fs.serverTimestamp();
+      b.set(refAut(r.h), dadosAut(r, em));
+      b.set(fs.doc(fb.fs, 'pasep', ENTE, 'emissoes', String(r.h)), dadosEmissao(r, em));
+      b.set(refAss(r.h), { v: 1, tipo: r.tipo, ano: Number(r.ano), chave: r.chave, titulo: r.titulo, nome: r.nome, cargo: r.cargo || '', ato: r.ato || '',
+        dt: r.dt || '', anexos: r.anexos || [], uid: usuario.uid, provedor: tk.signInProvider || '', em });
+      await b.commit();
+    } catch (e) { throw erroDb(e); }
+    if (anterior && anterior !== r.h) fs.updateDoc(refAut(anterior), { substituidoPor: r.h, substituidoEm: fs.serverTimestamp() }).catch(() => { /* a anterior pode não estar registrada */ });
+    return lerAssinatura(r.h);
+  }
+  /** Acompanha as assinaturas do exercício: cb([{h, chave, nome, dt, anexos, em, ...}]) a cada mudança. Devolve a função que para. */
+  function ouvirAssinaturas(ano, cb, erro) {
+    const fs = fb.m.fs;
+    const q = fs.query(fs.collection(fb.fs, 'pasep', ENTE, 'assinaturas'), fs.where('ano', '==', Number(ano)));
+    return fs.onSnapshot(q, (qs) => cb(qs.docs.map((d) => lerAss(d.id, d.data({ serverTimestamps: 'estimate' })))), (e) => { if (erro) erro(erroDb(e)); });
+  }
+  /** Confere, sem login, se as regras publicadas já protegem a assinatura com login: nelas, qualquer pessoa lê uma
+   *  assinatura pelo código; nas antigas, não. Devolve 'ok', 'antigas' ou 'indefinido' (sem conexão). */
+  async function regrasAssinatura() {
+    try {
+      const app = fb.m.app.getApps().find((a) => a.name === 'sonda') || fb.m.app.initializeApp(fb.cfg, 'sonda');
+      await fb.m.fs.getDocFromServer(fb.m.fs.doc(fb.m.fs.getFirestore(app), 'pasep', ENTE, 'assinaturas', '0'.repeat(64)));
+      return 'ok';
+    } catch (e) { return codigo(e) === 'permission_denied' ? 'antigas' : 'indefinido'; }
   }
   /** Exercícios já gravados na nuvem. */
   async function anos() {
@@ -283,13 +458,18 @@
     try { fs = m.fs.initializeFirestore(app, { localCache: m.fs.persistentLocalCache({ tabManager: m.fs.persistentMultipleTabManager() }) }); }
     catch (e) { fs = m.fs.getFirestore(app); }
     fb = { m, app, auth, fs, cfg };
+    try { m.auth.useDeviceLanguage(auth); } catch (e) { /* e-mails no idioma padrão */ }
     m.auth.getRedirectResult(auth).catch((e) => telaLogin(erroTexto(e)));
+    const comLink = !!m.auth.isSignInWithEmailLink && m.auth.isSignInWithEmailLink(auth, location.href);
     await new Promise((ok) => {
-      let antes = null;
+      let antes = null, primeira = true;
       m.auth.onAuthStateChanged(auth, (u) => {
         if (antes && !u) { location.reload(); return; }
         usuario = u; antes = u;
-        if (u) ok(); else telaLogin();
+        const p = primeira; primeira = false;
+        if (u) { if (p && comLink) limparLink(); ok(); }
+        else if (p && comLink) concluirLink();
+        else if (!linkAndamento) telaLogin();
       });
     });
     for (;;) {
@@ -308,10 +488,12 @@
 
   window.PasepNuvem = {
     iniciar: () => (promessa ||= preparar()),
-    ouvir, gravar, anos, lerDoc, gravarDoc, registrarEmissao, lerAutenticidade, regras, lerConfig, sair,
-    mostrarRegras: () => { if (usuario) telaRegras(true); },
+    ouvir, gravar, anos, lerDoc, gravarDoc, registrarEmissao, lerAutenticidade, assinar, ouvirAssinaturas, lerAssinatura, regrasAssinatura, regras, lerConfig, sair,
+    /** Guarda neste aparelho quem assina com login ([{email, nome}]), para as regras geradas na tela de acesso. */
+    assinantes: (as) => gravarLocal(CHAVE_ASSINANTES, listaAssinantes(as)),
+    mostrarRegras: (op) => { if (op && op.assinantes) gravarLocal(CHAVE_ASSINANTES, listaAssinantes(op.assinantes)); if (usuario) telaRegras(true); },
     trocarConfig: () => telaConfig(true),
     usarNuvem: () => { gravarLocal(CHAVE_MODO, null); location.reload(); },
-    info: () => ({ email: usuario ? usuario.email : null, projeto: fb ? fb.cfg.projectId : (config() || {}).projectId || null, origem: origemConfig(), ente: ENTE }),
+    info: () => ({ email: usuario ? usuario.email : null, uid: usuario ? usuario.uid : null, projeto: fb ? fb.cfg.projectId : (config() || {}).projectId || null, origem: origemConfig(), ente: ENTE }),
   };
 })();

@@ -10,8 +10,9 @@ timbrado.
 
 - Site estático no GitHub Pages. Pode ser instalado como aplicativo (Chrome/Edge: ícone de
   instalar na barra de endereço) e abre sem internet.
-- Login com conta Google. Os dados ficam no Cloud Firestore de um projeto Firebase só do
-  PASEP e aparecem atualizados em todos os computadores.
+- Login com conta Google ou com link de acesso enviado ao e-mail (para quem não tem conta
+  Google). Os dados ficam no Cloud Firestore de um projeto Firebase só do PASEP e aparecem
+  atualizados em todos os computadores.
 - Os PDFs são lidos no próprio navegador e **não** são enviados a nenhum servidor. Só os
   valores lançados vão para a nuvem.
 - Este repositório é público, mas não contém as apurações do município: elas ficam só no
@@ -84,7 +85,11 @@ Em **Settings › Pages** do repositório:
 ### 2. Projeto Firebase (plano gratuito Spark)
 1. https://console.firebase.google.com/ › **Adicionar projeto** (ex.: `pasep-corumba`),
    sem Google Analytics.
-2. **Authentication** › **Método de login** › ative o **Google**.
+2. **Authentication** › **Método de login** › ative o **Google**. Para quem não tem conta
+   Google, ative também **E-mail/senha** e, dentro dele, **Link do e-mail (login sem senha)**.
+   No plano gratuito, o Firebase envia até 5 e-mails de link por dia (o projeto inteiro). Como o
+   login fica guardado no navegador, cada pessoa precisa do link só na primeira vez em cada
+   navegador, ou depois de tocar em **Sair**.
 3. **Authentication** › **Configurações** › **Domínios autorizados** › adicione
    `camposfabiano1981-hue.github.io`.
 4. **Firestore Database** › **Criar banco de dados**:
@@ -95,16 +100,33 @@ Em **Settings › Pages** do repositório:
    - toque em `</>` (Web) e registre o app;
    - copie o objeto `firebaseConfig`.
 6. Cole o `firebaseConfig` em `js/nuvem-config.js` e publique (commit). Assim vale para
-   todos os computadores. Ele não é senha: o acesso depende do login Google e das regras.
+   todos os computadores. Ele não é senha: o acesso depende do login e das regras.
    Também dá para colar na tela de abertura da plataforma, mas aí vale só naquele navegador.
 
 ### 3. Regras de acesso
 1. No primeiro login, a plataforma mostra **Liberar o acesso no Firestore**.
-2. Informe os e-mails Google de quem pode usar (um por linha) e clique em **Copiar regras**.
+2. Informe os e-mails de quem pode usar (um por linha) e clique em **Copiar regras**. Cada
+   pessoa entra com a conta Google ou com o link de acesso enviado a esse e-mail.
 3. No console, abra **Firestore Database › Regras**, cole e clique em **Publicar**.
 
 Para incluir ou tirar alguém depois: **Parâmetros › Nuvem › Regras de acesso**. O arquivo
-`firestore.rules` é só um modelo, com um e-mail fictício.
+`firestore.rules` é só um modelo, com e-mails e nome fictícios.
+
+As regras geradas fazem três coisas:
+- **Equipe**: só os e-mails da lista, com login verificado (conta Google ou link no e-mail),
+  leem e gravam as apurações,
+  o timbrado e os registros das emissões.
+- **Assinatura da CI com login**: só a conta de quem assina (o e-mail de **Parâmetros ›
+  Comunicação interna**) cria a assinatura, sempre com o nome de lá, o método de login do
+  token (conta Google ou link no e-mail) e a hora do servidor.
+  Ninguém altera nem apaga uma assinatura, nem a própria pessoa, nem a equipe. Quem assina
+  entra na equipe automaticamente, para ler a apuração que assina.
+- **Conferência pública**: qualquer pessoa lê um registro, ou uma assinatura, pelo código exato,
+  sem poder listar os demais.
+
+Republique as regras sempre que mudar a lista de e-mails ou o nome ou o e-mail de quem assina a
+CI. A plataforma confere, sem login, se as regras publicadas já protegem a assinatura com login e
+avisa em **Parâmetros › Comunicação interna** e na aba **Processo** quando não protegem.
 
 ### 4. Conferência pública por QR code
 A página `verificar.html` confere, sem login, os relatórios e as CIs emitidos pelo site com a
@@ -119,7 +141,10 @@ Cada emissão (PDF, impressão, HTML, processo e CI) grava o registro com o cont
 documento e as assinaturas. A página refaz o SHA-256 do conteúdo e de cada assinatura e mostra o
 documento para comparar com o papel. Quando o mesmo documento é emitido de novo com outro
 conteúdo, o registro anterior fica marcado como substituído, com o link para o novo. A prévia da
-CI (**Parâmetros › Baixar CI para conferir**) não é registrada.
+CI (**Parâmetros › Baixar CI para conferir**) não é registrada, nem a CI que ainda aguarda a
+assinatura com login. Na CI assinada com login, a página mostra quando e por quem ela foi
+assinada. Se o registro indicar assinatura com login e ela não existir, a página mostra
+"Assinatura não confirmada".
 
 ### 5. Dados
 **Importar PDF** › solte a planilha `PASEP_PMC_v3.xlsx` ou restaure um backup (.json) em
@@ -130,9 +155,32 @@ Em **Parâmetros**:
 - **Assinaturas dos relatórios**: nome e CRC do responsável pela apuração e do contador
   responsável.
 - **Comunicação interna (CI)**: quem assina, cargo e ato de designação (padrão: Gerente de
-  Contabilidade); De, Para e vocativo são opcionais. A CI sai com a assinatura eletrônica de quem
-  assina (hash SHA-256), o código de verificação da CI e o QR code, que o **Conferir código** e a
-  página pública reconhecem.
+  Contabilidade); De, Para e vocativo são opcionais. A CI sai com o código de verificação e o QR
+  code, que o **Conferir código** e a página pública reconhecem.
+- **E-mail de quem assina (login)**: em branco, a CI sai com a assinatura eletrônica por
+  hash SHA-256, como na versão em arquivo único. Preenchido, no site com a nuvem, a CI passa a
+  exigir que a própria pessoa assine com o login dela (veja abaixo). Depois de preencher,
+  publique as regras de acesso de novo.
+
+#### Assinatura da CI com login
+1. Quem prepara o processo junta as peças na aba **Processo** e toca em **Pedir assinatura**, na
+   peça 2. O pedido guarda os anexos que a CI vai citar.
+2. Quem assina entra na plataforma com a conta Google ou, sem conta Google, com o link de
+   acesso: em **Sem conta Google**, digita o e-mail e toca em **Enviar link de acesso**, abre o
+   e-mail no mesmo computador e navegador e toca no link. Aberto em outro navegador, a
+   plataforma pede o e-mail de novo, como exige o Firebase. Ela vê o aviso "CI aguardando a sua
+   assinatura" e o alerta no **Painel**. Na aba **Processo**, **Baixar só a CI** mostra a CI que
+   vai assinar. **Assinar** abre a confirmação, com os valores e os anexos citados.
+3. A assinatura fica em `pasep/{ente}/assinaturas/{código}`, com a hora do servidor, e a CI vai
+   para a conferência pública. Quem prepara o processo vê a CI assinada na hora, sem recarregar.
+
+Enquanto não houver a assinatura, a CI sai com "Aguardando a assinatura eletrônica…". Essa via
+não vai para a conferência pública, e o processo fica em instrução. A CI assinada traz "Assinado
+eletronicamente por …, com login na conta Google (ou com login por link enviado ao e-mail), em
+… às …". O método de login vem do token e é conferido pelas regras. Se a CI mudar depois da
+assinatura, a peça 2, a lista de conferência e o **Painel** avisam que é preciso assinar de novo.
+Pode ser outro valor, outro número, outro texto, outro signatário ou outros anexos. A versão em
+arquivo único e o modo **Usar só neste navegador** continuam com a assinatura por hash.
 - **Timbrado**: a CI já sai no timbrado padrão (cabeçalho e rodapé do `Timbrado.docx` da
   SEPLAN · Superintendência de Finanças · Setor de Contabilidade, embutidos no `index.html`).
   Para usar outro, carregue o `.docx`: a plataforma usa o cabeçalho e o rodapé dele (imagens,
@@ -151,7 +199,11 @@ Em **Parâmetros**:
   `pasep/{ente}/config/timbrado` (mesmas regras de acesso) e numa cópia no navegador; no modo
   só no navegador, apenas no navegador.
 - **CI emitida.** O mês guarda a data e os anexos citados na última CI emitida, para o
-  **Conferir código** refazer o hash.
+  **Conferir código** refazer o hash, e o pedido de assinatura com login (quem pediu e quando).
+- **Assinaturas com login.** Ficam em `pasep/{ente}/assinaturas/{código}`: nome, cargo, ato,
+  data da CI, anexos citados, a identificação da conta (uid, sem o e-mail) e a hora do servidor.
+  Só a conta de quem assina cria; ninguém altera nem apaga. A equipe acompanha as do exercício;
+  qualquer pessoa lê uma pelo código.
 - **Conferência pública.** Cada documento emitido fica em `pasep/{ente}/autenticidade/{código}`:
   o conteúdo exato, as assinaturas, a data da emissão e, se for o caso, a emissão que o substituiu.
   Qualquer pessoa com o código lê esse registro. O e-mail de quem emitiu fica à parte, em
@@ -174,7 +226,7 @@ navegador e não usa a nuvem; o QR code dos documentos traz só o código.
 | Arquivo | Conteúdo |
 |---|---|
 | `index.html` | a plataforma (HTML, CSS e JavaScript) |
-| `js/nuvem.js` | login Google, regras e banco Firestore |
+| `js/nuvem.js` | login (Google ou link no e-mail), regras e banco Firestore |
 | `js/nuvem-config.js` | `firebaseConfig` do projeto, nome do ente e endereço da página de conferência |
 | `verificar.html`, `js/verificar.js` | página pública de conferência pelo QR code |
 | `sw.js`, `manifest.webmanifest`, `icones/` | aplicativo instalável e uso sem internet |

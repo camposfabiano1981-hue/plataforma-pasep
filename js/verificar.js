@@ -4,6 +4,7 @@
  * O QR code dos relatórios e das CIs aponta para verificar.html#<código>, em que o código é o SHA-256 do conteúdo
  * do documento. A página lê, sem login, o registro pasep/{ente}/autenticidade/{código} que a plataforma gravou na
  * emissão, refaz o SHA-256 do conteúdo registrado e dos signatários e mostra o documento para comparar com o papel.
+ * Na CI assinada com login, lê também pasep/{ente}/assinaturas/{código}, que só a conta de quem assina consegue gravar.
  * As regras do Firestore só deixam ler um registro pelo código exato (sem listar os demais).
  */
 (function () {
@@ -15,6 +16,8 @@
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const hexG = (h) => h.match(/.{1,8}/g).join(' ');
+  /* método de login gravado na assinatura (conferido pelas regras com o token de quem assinou) */
+  const via = (p) => (p === 'google.com' ? 'com login na conta Google' : /^(password|emailLink)$/.test(p || '') ? 'com login por link enviado ao e-mail' : 'com login próprio na plataforma');
   const quando = (d) => (d ? d.toLocaleString('pt-BR', { dateStyle: 'long', timeStyle: 'short' }) : 'data não informada');
 
   async function sha256(t) {
@@ -61,7 +64,7 @@
     const res = $('#res');
     $('#cod').value = hexG(h);
     res.innerHTML = '<p class="nota">Consultando o registro…</p>';
-    let d;
+    let d, la = null, laErro = false;
     try {
       const { fs, db } = await abrirBanco();
       const s = await fs.getDoc(fs.doc(db, 'pasep', ENTE, 'autenticidade', h));
@@ -70,6 +73,7 @@
         return;
       }
       d = s.data();
+      try { const a = await fs.getDoc(fs.doc(db, 'pasep', ENTE, 'assinaturas', h)); if (a.exists()) la = a.data(); } catch (e) { laErro = true; }
     } catch (e) {
       const c = String((e && e.code) || '');
       res.innerHTML = c === 'sem-config' ? selo('erro', 'Conferência indisponível', 'A página ainda não foi configurada com o projeto do município.')
@@ -93,19 +97,27 @@
     const subst = d.substituidoPor && /^[0-9a-f]{64}$/.test(d.substituidoPor) ? d.substituidoPor : '';
     const substEm = d.substituidoEm && typeof d.substituidoEm.toDate === 'function' ? d.substituidoEm.toDate() : null;
     const ente = isCI ? `${conteudo[1]} · CNPJ ${conteudo[2]}` : `${conteudo[0]} · ${conteudo[1]}`;
+    /* assinatura com login: gravada pela própria conta de quem assina, com a hora do servidor */
+    const laEm = la && la.em && typeof la.em.toDate === 'function' ? la.em.toDate() : null;
+    if (la && !sigs.some((s) => s.login && s.nome === la.nome)) sigs.push({ papel: 'Signatário da CI', nome: la.nome, cargo: la.cargo, ato: la.ato, login: true, ok: null });
+    const pedeLogin = sigs.some((s) => s.login), loginOk = pedeLogin && !!la && sigs.some((s) => s.login && s.nome === la.nome);
+    const estadoLogin = (s) => (!s.login ? '' : la && la.nome === s.nome ? `<span class="conf ok">Assinada ${esc(via(la.provedor))} em ${esc(quando(laEm))}</span>`
+      : laErro ? '<span class="conf no">Não foi possível consultar a assinatura com login agora</span>' : '<span class="conf no">Assinatura com login não encontrada</span>');
 
     res.innerHTML =
-      (subst ? selo('aviso', 'Documento autêntico, mas substituído', `Este documento foi emitido pela plataforma, mas houve uma emissão posterior do mesmo documento em ${esc(quando(substEm))}. <a href="#${subst}">Conferir a emissão mais recente</a>.`)
+      (pedeLogin && !loginOk ? selo('aviso', laErro ? 'Assinatura não conferida' : 'Assinatura não confirmada', laErro ? 'O documento está registrado, mas não foi possível consultar a assinatura com login agora. Tente de novo mais tarde.' : 'O documento foi registrado pela plataforma, mas a assinatura com login de quem assina não foi encontrada. Não o considere assinado sem confirmar com o setor de contabilidade.')
+        : subst ? selo('aviso', 'Documento autêntico, mas substituído', `Este documento foi emitido pela plataforma, mas houve uma emissão posterior do mesmo documento em ${esc(quando(substEm))}. <a href="#${subst}">Conferir a emissão mais recente</a>.`)
         : selo('ok', 'Documento autêntico', 'O código confere com o registro gravado pela Plataforma PASEP na emissão. Compare os dados abaixo com o documento que você tem em mãos: os valores devem ser iguais.')) +
       `<section class="sheet" style="margin-top:16px"><dl>
         <dt>Documento</dt><dd>${esc(d.titulo)}</dd>
         <dt>Ente</dt><dd>${esc(ente)}</dd>
-        <dt>Emitido em</dt><dd>${esc(quando(emitido))}</dd>
+        <dt>Emitido em</dt><dd>${esc(quando(emitido))}</dd>${la ? `
+        <dt>Assinado em</dt><dd>${esc(quando(laEm))}, por ${esc(la.nome)}, ${esc(via(la.provedor))}</dd>` : ''}
         <dt>Situação</dt><dd>${subst ? 'Substituído por emissão posterior' : 'Emissão vigente'}</dd>
       </dl></section>` +
-      `<section class="sheet" style="margin-top:16px"><h2>Assinaturas eletrônicas</h2>${sigs.length ? `<ul class="ass">${sigs.map((s) => `<li><b>${esc(s.nome)}</b>${isCI ? (s.cargo ? ' · ' + esc(s.cargo) : '') + (s.ato ? `<br><span class="nota">${esc(s.ato)}</span>` : '') : (s.crc ? ' · ' + esc(/^CRC/i.test(s.crc) ? s.crc : 'CRC ' + s.crc) : '') + `<br><span class="nota">${esc(s.papel)}</span>`}<code>${esc(s.hash || '')}</code><span class="conf ${s.ok ? 'ok' : 'no'}">${s.ok ? 'Hash da assinatura confere' : 'Hash da assinatura não confere'}</span></li>`).join('')}</ul>` : '<p class="nota">O documento foi emitido sem signatário informado.</p>'}</section>` +
+      `<section class="sheet" style="margin-top:16px"><h2>Assinaturas eletrônicas</h2>${sigs.length ? `<ul class="ass">${sigs.map((s) => `<li><b>${esc(s.nome)}</b>${isCI ? (s.cargo ? ' · ' + esc(s.cargo) : '') + (s.ato ? `<br><span class="nota">${esc(s.ato)}</span>` : '') : (s.crc ? ' · ' + esc(/^CRC/i.test(s.crc) ? s.crc : 'CRC ' + s.crc) : '') + `<br><span class="nota">${esc(s.papel)}</span>`}${estadoLogin(s)}${s.hash ? `<code>${esc(s.hash)}</code><span class="conf ${s.ok ? 'ok' : 'no'}">${s.ok ? 'Hash da assinatura confere' : 'Hash da assinatura não confere'}</span>` : ''}</li>`).join('')}</ul>` : '<p class="nota">O documento foi emitido sem signatário informado.</p>'}</section>` +
       `<section class="sheet" style="margin-top:16px"><h2>Conteúdo registrado</h2><div class="doc">${isCI ? ci(conteudo) : relatorio(conteudo)}</div><p class="cod nota" style="margin-top:10px">Código de verificação: <code>${hexG(h)}</code></p></section>`;
-    document.title = `${subst ? 'Substituído' : 'Autêntico'}: ${d.titulo} · Plataforma PASEP`;
+    document.title = `${pedeLogin && !loginOk ? 'Assinatura não confirmada' : subst ? 'Substituído' : 'Autêntico'}: ${d.titulo} · Plataforma PASEP`;
   }
 
   function lerHash() {
