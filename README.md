@@ -14,8 +14,9 @@ timbrado.
   PASEP e aparecem atualizados em todos os computadores.
 - Os PDFs são lidos no próprio navegador e **não** são enviados a nenhum servidor. Só os
   valores lançados vão para a nuvem.
-- Este repositório é público, mas não contém dados do município. As apurações ficam só no
-  Firestore, protegidas pelas regras de acesso (lista de e-mails).
+- Este repositório é público, mas não contém as apurações do município: elas ficam só no
+  Firestore, protegidas pelas regras de acesso (lista de e-mails). O código traz apenas dados
+  institucionais: o timbrado padrão da CI e quem assina a CI.
 
 ## Como usar
 
@@ -103,11 +104,13 @@ Para incluir ou tirar alguém depois: **Parâmetros › Nuvem › Regras de aces
 Em **Parâmetros**:
 - **Assinaturas dos relatórios**: nome e CRC do responsável pela apuração e do contador
   responsável.
-- **Comunicação interna (CI)**: quem assina, cargo e ato de designação; De, Para e vocativo
-  são opcionais.
-- **Timbrado**: carregue o `.docx` do timbrado. A plataforma usa o cabeçalho e o rodapé dele
-  (imagens, textos, linhas e número de página) e o guarda para todos os exercícios. O arquivo
-  do timbrado não vai para este repositório.
+- **Comunicação interna (CI)**: quem assina, cargo e ato de designação (padrão: Gerente de
+  Contabilidade); De, Para e vocativo são opcionais. A CI sai com a assinatura eletrônica de quem
+  assina (hash SHA-256) e o código de verificação da CI, que o **Conferir código** reconhece.
+- **Timbrado**: a CI já sai no timbrado padrão (cabeçalho e rodapé do `Timbrado.docx` da
+  SEPLAN · Superintendência de Finanças · Setor de Contabilidade, embutidos no `index.html`).
+  Para usar outro, carregue o `.docx`: a plataforma usa o cabeçalho e o rodapé dele (imagens,
+  textos, linhas e número de página). **Voltar ao timbrado padrão** desfaz a troca.
 
 ## Onde ficam os dados
 
@@ -118,8 +121,11 @@ Em **Parâmetros**:
 - **Só no navegador.** Em vez de conectar, é possível escolher **Usar só neste navegador**.
   Os dados ficam só naquele computador. Ao conectar depois (**Parâmetros › Nuvem**), os
   exercícios que ainda não existirem na nuvem são enviados.
-- **Timbrado da CI.** Fica em `pasep/{ente}/config/timbrado` (mesmas regras de acesso) e
-  numa cópia no navegador; no modo só no navegador, apenas no navegador.
+- **Timbrado da CI.** O padrão vem no código. Um timbrado carregado fica em
+  `pasep/{ente}/config/timbrado` (mesmas regras de acesso) e numa cópia no navegador; no modo
+  só no navegador, apenas no navegador.
+- **CI emitida.** O mês guarda a data e os anexos citados na última CI emitida, para o
+  **Conferir código** refazer o hash.
 - **Backup.** Baixe o backup (.json) ao fechar cada mês: é a cópia do exercício fora da nuvem.
 
 ## Versão em arquivo único (sem internet e sem Firebase)

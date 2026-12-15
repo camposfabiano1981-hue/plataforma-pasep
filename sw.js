@@ -6,7 +6,7 @@
  * - Login e banco do Firebase passam direto: as alterações feitas sem internet ficam no cache do próprio Firestore.
  * Ao publicar uma versão nova, mude VERSAO: o navegador instala este arquivo de novo e limpa o cache antigo.
  */
-const VERSAO = '2026.12.15.1';
+const VERSAO = '2026.12.15.2';
 const CACHE = 'pasep-' + VERSAO;
 const ARQUIVOS = [
   './', './index.html', './manifest.webmanifest', './js/nuvem-config.js', './js/nuvem.js',
