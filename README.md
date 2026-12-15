@@ -3,7 +3,8 @@
 Apuração mensal da contribuição para o PASEP do Município de Corumbá/MS (Lei 9.715/1998).
 A plataforma lê os PDFs dos relatórios, faz a apuração e confere o DAF com a receita
 contabilizada. Também emite a memória de cálculo, o demonstrativo anual e a memória do
-IPI-Exportação.
+IPI-Exportação, com assinatura por hash, e monta o processo de arquivamento do mês com a CI no
+timbrado.
 
 **Endereço:** https://camposfabiano1981-hue.github.io/plataforma-pasep/
 
@@ -36,7 +37,29 @@ IPI-Exportação.
    - Mostra também se a dedução do FUNDEB bate com as retenções.
 3. **Relatórios**: memória de cálculo do mês, demonstrativo anual e memória do
    IPI-Exportação. Cada um pode ser impresso, baixado em PDF ou baixado em HTML.
-4. **Painel**: exporta a planilha Excel (mesmo formato da PASEP_PMC_v3, com fórmulas) e
+   - Saem com nome, CRC e função do responsável pela apuração e do contador responsável
+     (**Parâmetros › Assinaturas dos relatórios**). Cada assinatura traz um hash SHA-256, e o
+     relatório traz o código de verificação do documento (o início dele vai no rodapé de cada página).
+   - **Conferir código**, na mesma aba, diz se um código impresso bate com os dados atuais. Se
+     um valor mudar depois da impressão, o código deixa de conferir.
+   - O hash comprova a integridade do conteúdo, mas não é assinatura com certificado digital:
+     para isso, assine o PDF no assinador gov.br ou com certificado ICP-Brasil.
+4. **Processo**: monta num único PDF o processo de arquivamento de uma competência, com as
+   folhas numeradas e campo de rubrica (carimbo "PROC. Nº / FLS." em todas as páginas):
+   1. capa e índice;
+   2. comunicação interna (CI) no timbrado;
+   3. memória de cálculo;
+   4. Comparativo da Receita, DAF e repasse do IPI-Exportação;
+   5. DARF e recibo da declaração à Receita Federal (PDF, JPG ou PNG);
+   6. lista de conferência;
+   7. despacho e termo de arquivamento.
+
+   Solte os PDFs de uma vez: cada um é reconhecido e juntado na peça certa. A lista de
+   conferência confere os relatórios com a apuração (TOTAL do Comparativo, contas, retenções do
+   DAF, IPI nas quatro fontes, DARF = D − E, vencimento, pagamento e recibo). Com pendências,
+   o PDF sai "em instrução", sem despacho e termo. O número da CI, o número do processo, a data
+   de autuação e a data de pagamento ficam salvos no mês. Os anexos não são salvos.
+5. **Painel**: exporta a planilha Excel (mesmo formato da PASEP_PMC_v3, com fórmulas) e
    baixa o backup (.json).
 
 ## Configuração (uma vez)
@@ -76,6 +99,16 @@ Para incluir ou tirar alguém depois: **Parâmetros › Nuvem › Regras de aces
 **Importar PDF** › solte a planilha `PASEP_PMC_v3.xlsx` ou restaure um backup (.json) em
 **Parâmetros › Dados**.
 
+### 5. Assinaturas e CI
+Em **Parâmetros**:
+- **Assinaturas dos relatórios**: nome e CRC do responsável pela apuração e do contador
+  responsável.
+- **Comunicação interna (CI)**: quem assina, cargo e ato de designação; De, Para e vocativo
+  são opcionais.
+- **Timbrado**: carregue o `.docx` do timbrado. A plataforma usa o cabeçalho e o rodapé dele
+  (imagens, textos, linhas e número de página) e o guarda para todos os exercícios. O arquivo
+  do timbrado não vai para este repositório.
+
 ## Onde ficam os dados
 
 - **Na nuvem.** Cada exercício é um documento do Firestore em
@@ -85,6 +118,8 @@ Para incluir ou tirar alguém depois: **Parâmetros › Nuvem › Regras de aces
 - **Só no navegador.** Em vez de conectar, é possível escolher **Usar só neste navegador**.
   Os dados ficam só naquele computador. Ao conectar depois (**Parâmetros › Nuvem**), os
   exercícios que ainda não existirem na nuvem são enviados.
+- **Timbrado da CI.** Fica em `pasep/{ente}/config/timbrado` (mesmas regras de acesso) e
+  numa cópia no navegador; no modo só no navegador, apenas no navegador.
 - **Backup.** Baixe o backup (.json) ao fechar cada mês: é a cópia do exercício fora da nuvem.
 
 ## Versão em arquivo único (sem internet e sem Firebase)
@@ -93,7 +128,7 @@ Para incluir ou tirar alguém depois: **Parâmetros › Nuvem › Regras de aces
 node tools/build.mjs
 ```
 
-O comando gera `dist/Plataforma_PASEP.html` (cerca de 3,8 MB). Esse arquivo traz as
+O comando gera `dist/Plataforma_PASEP.html` (cerca de 4,5 MB). Esse arquivo traz as
 bibliotecas e a fonte embutidas e abre com duplo clique. Ele guarda os dados só no
 navegador e não usa a nuvem.
 
@@ -105,7 +140,7 @@ navegador e não usa a nuvem.
 | `js/nuvem.js` | login Google, regras e banco Firestore |
 | `js/nuvem-config.js` | `firebaseConfig` do projeto e nome do ente |
 | `sw.js`, `manifest.webmanifest`, `icones/` | aplicativo instalável e uso sem internet |
-| `vendor/` | pdf.js 3.11.174, ExcelJS 4.4.0, jsPDF 2.5.1 + AutoTable 3.8.2 e a fonte Schibsted Grotesk |
+| `vendor/` | pdf.js 3.11.174, ExcelJS 4.4.0, jsPDF 2.5.1 + AutoTable 3.8.2, pdf-lib 1.17.1 (monta o processo) e a fonte Schibsted Grotesk |
 | `firestore.rules` | modelo das regras de acesso |
 | `tools/build.mjs` | monta a versão em arquivo único |
 

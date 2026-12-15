@@ -6,7 +6,7 @@
  *   pasep/{ente}/exercicios/{ano} = { ano, json, salvoEm, salvoPor }
  * Quem pode ler e gravar é definido pelas regras do Firestore (lista de e-mails), geradas na tela de regras.
  *
- * Expõe window.PasepNuvem, usado pelo index.html: iniciar(), ouvir(), gravar(), anos(), info(), sair(),
+ * Expõe window.PasepNuvem, usado pelo index.html: iniciar(), ouvir(), gravar(), anos(), lerDoc(), gravarDoc(), info(), sair(),
  * mostrarRegras(), trocarConfig(), usarNuvem() e regras(). Antes de liberar a plataforma, mostra em #porta a
  * configuração, o login e as regras, se faltarem. Quem preferir pode usar a plataforma só no navegador.
  */
@@ -216,6 +216,19 @@
     return fs.setDoc(refAno(ano), { ano: Number(ano), json, salvoEm: fs.serverTimestamp(), salvoPor: (usuario && usuario.email) || '' })
       .catch((e) => { throw erroDb(e); });
   }
+  /* Documentos de configuração do ente (ex.: o timbrado da CI): pasep/{ente}/config/{nome} = { json, salvoEm, salvoPor } */
+  const refDoc = (nome) => fb.m.fs.doc(fb.fs, 'pasep', ENTE, 'config', String(nome));
+  /** Lê um documento de configuração: {existe, json}. json vazio indica que foi retirado. */
+  async function lerDoc(nome) {
+    try { const s = await fb.m.fs.getDoc(refDoc(nome)); const d = s.exists() ? s.data() : {}; return { existe: s.exists(), json: typeof d.json === 'string' ? d.json : '' }; }
+    catch (e) { throw erroDb(e); }
+  }
+  /** Grava um documento de configuração (json vazio = retirado). */
+  function gravarDoc(nome, json) {
+    const fs = fb.m.fs;
+    return fs.setDoc(refDoc(nome), { json: json || '', salvoEm: fs.serverTimestamp(), salvoPor: (usuario && usuario.email) || '' })
+      .catch((e) => { throw erroDb(e); });
+  }
   /** Exercícios já gravados na nuvem. */
   async function anos() {
     const fs = fb.m.fs;
@@ -267,7 +280,7 @@
 
   window.PasepNuvem = {
     iniciar: () => (promessa ||= preparar()),
-    ouvir, gravar, anos, regras, lerConfig, sair,
+    ouvir, gravar, anos, lerDoc, gravarDoc, regras, lerConfig, sair,
     mostrarRegras: () => { if (usuario) telaRegras(true); },
     trocarConfig: () => telaConfig(true),
     usarNuvem: () => { gravarLocal(CHAVE_MODO, null); location.reload(); },
