@@ -45,7 +45,7 @@ button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 button.danger{color:var(--brick);border-color:currentColor}
 button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
-select,input[type=text],input[type=number],input[type=date],input:not([type]),textarea{min-height:44px;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:8px 10px;font-size:16px}
+select,input[type=text],input[type=email],input[type=number],input[type=date],input:not([type]),textarea{min-height:44px;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:8px 10px;font-size:16px}
 textarea{width:100%;min-height:72px;resize:vertical}
 label{font-size:14px;color:var(--mute)}
 label>select,label>input{display:block;margin-top:4px;color:var(--ink);width:100%}
@@ -208,7 +208,7 @@ html.locked,html.locked body{overflow:hidden}
 .porta-marca b{display:block;font-size:20px;line-height:1.2}.porta-marca span{color:var(--mute);font-size:14px}
 #porta .sheet{display:grid;gap:14px}#porta h1{font-size:26px;margin:0}#porta p{margin:0}
 #porta ol{margin:0;padding-left:22px;display:grid;gap:8px}#porta code{font-size:14px;background:var(--bg);padding:1px 5px;border-radius:4px}
-#porta textarea{font:14px/1.45 ui-monospace,Consolas,monospace;min-height:150px}
+#porta textarea{font:14px/1.45 ui-monospace,Consolas,monospace;min-height:150px}#porta input[type=email]{width:100%}#porta h2{font-size:20px;margin:0}
 #porta .err{color:var(--brick);font-weight:500;min-height:1em}#porta .err:empty{display:none}
 #porta .acts{margin:0}#porta a{color:inherit}
 .g-btn{display:inline-flex;align-items:center;gap:12px;font-size:17px;min-height:52px;padding:0 22px}.g-btn svg{width:22px;height:22px}
@@ -1114,7 +1114,7 @@ async function mostrarConferencia(cs,origem=''){
   p.innerHTML=(origem?`<p><b>${esc(origem)}</b></p>`:'')+itens.map(x=>{const g=x.g;let t=(cs.length>1||origem?`<b>${esc(hexG(x.c).slice(0,17))}…</b> `:'');
     if(g&&g.existe&&!x.r.ok)t+=esc(`Confere com o registro de emissão: “${g.titulo}”, emitido em ${dtHora(g.emitidoEm)}. Os dados atuais da plataforma mudaram depois dessa emissão.`);else t+=esc(x.r.t);
     if(g&&g.existe)t+=' '+esc(g.substituidoPor?`Há emissão posterior do mesmo documento (${dtHora(g.substituidoEm)}, código ${g.substituidoPor.slice(0,16)}…).`:x.r.ok?`Registrado na conferência pública em ${dtHora(g.emitidoEm)}; é a emissão vigente.`:'É a emissão vigente.')
-      +(g.ass?' '+esc(`Assinada com login na conta Google por ${g.ass.nome} em ${dtHora(g.ass.em)}.`):'')
+      +(g.ass?' '+esc(`Assinada por ${g.ass.nome}, ${viaLogin(g.ass.provedor)}, em ${dtHora(g.ass.em)}.`):'')
       +(URL_CONF?` <a href="${esc(URL_CONF+'#'+x.c)}" target="_blank" rel="noopener">Abrir a conferência pública</a>`:'');
     else if(g&&g.erro)t+=' '+esc('Não foi possível consultar a conferência pública agora.');
     else if(g)t+=' '+esc('Sem registro na conferência pública.');
@@ -1166,7 +1166,7 @@ function conferirCodigo(v){
     if(A.h.startsWith(c))return{ok:true,t:`Confere: é o código de verificação do relatório “${md.tit}”, calculado com os dados atuais da plataforma.`};
     const s=A.sig.find(x=>x.h&&x.h.startsWith(c));if(s)return{ok:true,t:`Confere: assinatura eletrônica de ${s.nome}${s.crc?' ('+crcTxt(s.crc)+')':''}, ${s.papel.toLowerCase()}, no relatório “${md.tit}”, com os dados atuais da plataforma.`}}
   for(const a of store.ass){const i=+String(a.chave).replace(/^ci:/,'');if(a.tipo!=='ci'||!(i>=1&&i<=12)||!a.dt)continue;const C=ciConteudo(i,a.anexos,dtISO(a.dt));
-    if(C.h===a.h&&C.h.startsWith(c))return{ok:true,t:`Confere: é o código de verificação da CI nº ${ciNum(((state.meses[i]||{}).proc||{}).ci)} (PASEP, ${MES[i-1].toLowerCase()}/${state.ano}), assinada com login na conta Google por ${a.nome} em ${dtHora(a.em)}, com os dados atuais da plataforma.`}}
+    if(C.h===a.h&&C.h.startsWith(c))return{ok:true,t:`Confere: é o código de verificação da CI nº ${ciNum(((state.meses[i]||{}).proc||{}).ci)} (PASEP, ${MES[i-1].toLowerCase()}/${state.ano}), assinada por ${a.nome}, ${viaLogin(a.provedor)}, em ${dtHora(a.em)}, com os dados atuais da plataforma.`}}
   for(let i=1;i<=12;i++){const pr=(state.meses[i]||{}).proc,d=pr&&(pr.aut||pr.ciEm);if(!d)continue;const C=ciConteudo(i,pr.ciAnexos||null,new Date(d+'T12:00')),nm=`CI nº ${ciNum(pr.ci)} (PASEP, ${MES[i-1].toLowerCase()}/${state.ano})`;
     if(C.h.startsWith(c))return{ok:true,t:`Confere: é o código de verificação da ${nm}, com os dados atuais da plataforma.`};
     if(C.sh&&C.sh.startsWith(c))return{ok:true,t:`Confere: assinatura eletrônica de ${C.sig[0]}${C.sig[1]?', '+C.sig[1]:''}, na ${nm}, com os dados atuais da plataforma.`}}
@@ -1394,12 +1394,12 @@ function renderProc(){
     ls.push(timbUso()?[`no timbrado ${esc(timb.d?timb.d.nome:'padrão da Secretaria')}`,'okc']:['sem timbrado: carregue o .docx em Parâmetros','warn']);
     if(s.st==='ok')ls.push([`assinada com login por ${esc(s.a.nome)} em ${esc(dtHora(s.a.em))}`,'okc']);
     else if(s.st==='mudou')ls.push([`mudou depois da assinatura de ${esc(s.a.nome)} (${esc(dtHora(s.a.em))}): precisa ser assinada de novo`,'warn']);
-    else ls.push([eu?'aguardando a sua assinatura':pr.ciPed?`aguardando a assinatura de ${nmA} · pedida em ${esc(dtHora(new Date(pr.ciPed.em)))}${pr.ciPed.por?' por '+esc(pr.ciPed.por):''}`:`precisa da assinatura de ${nmA}, com a conta Google: toque em “Pedir assinatura”`,'warn']);
+    else ls.push([eu?'aguardando a sua assinatura':pr.ciPed?`aguardando a assinatura de ${nmA} · pedida em ${esc(dtHora(new Date(pr.ciPed.em)))}${pr.ciPed.por?' por '+esc(pr.ciPed.por):''}`:`precisa da assinatura de ${nmA}, com login próprio: toque em “Pedir assinatura”`,'warn']);
     if(outros)ls.push([`a CI assinada cita outros anexos (${esc(s.a.anexos.length?nomesAnexos(s.a.anexos):'só o índice')}): ${eu?'assine de novo':'peça nova assinatura'}`,'warn']);
     if(store.regrasAss==='antigas')ls.push(['as regras publicadas no Firestore ainda não protegem a assinatura com login: publique-as de novo (Parâmetros › Nuvem › Regras de acesso)','warn']);
     const bt=proc.assinando?'<button disabled><span class="spin"></span>Assinando…</button>':s.st==='ok'&&!outros?'<span class="sx ok">assinada</span>'
       :eu?`<button class="pri" data-cia="assinar">${s.st==='pend'?'Assinar':'Assinar de novo'}</button>`:`<button data-cia="pedir">${pr.ciPed||s.st!=='pend'?'Pedir de novo':'Pedir assinatura'}</button>`;
-    return`<li><b class="n">2</b><div><span class="nm">Comunicação interna nº ${esc(ciNum(pr.ci))}</span><small>Assinada por ${nmA} com login na conta Google</small>${ls.map(([t,c])=>`<small class="${c}">${t}</small>`).join('')}</div><div class="ac">${bt}</div></li>`};
+    return`<li><b class="n">2</b><div><span class="nm">Comunicação interna nº ${esc(ciNum(pr.ci))}</span><small>Assinada por ${nmA} com login próprio (conta Google ou link no e-mail)</small>${ls.map(([t,c])=>`<small class="${c}">${t}</small>`).join('')}</div><div class="ac">${bt}</div></li>`};
   const slot=(p,n)=>{const a=A[p.k],acc=p.img?'.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png':'.pdf,application/pdf',opc=(p.k==='ipi'&&!ipiReq)||(p.k==='darf'&&c.R<=0);
     return`<li><b class="n">${n}</b><div><span class="nm">${esc(pecaNome(p))}</span><small>${esc(p.orig)}${opc?' · opcional neste mês':''}</small>${a?`<small class="${a.tipo==='?'||a.img?'warn':'okc'}">${esc(a.nome)} · ${esc(desc(p,a))}</small>`:''}</div><div class="ac"><label class="btnf"><input type="file" data-slot="${p.k}" accept="${acc}">${a?'Trocar':'Anexar'}</label>${a?`<button data-rm="${p.k}">Retirar</button>`:''}</div></li>`};
   box.innerHTML=`<h1>Processo de arquivamento</h1>
@@ -1484,6 +1484,8 @@ const hojeISO=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMo
    Ela entra com a própria conta e assina; as regras do Firestore só deixam essa conta gravar a assinatura (pasep/{ente}/assinaturas/{código}).
    Sem nuvem ou sem o e-mail, a CI sai com a assinatura eletrônica por hash, como antes. */
 const emailDe=v=>String(v||'').trim().toLowerCase();
+/* método de login gravado na assinatura (conferido pelas regras com o token de quem assinou) */
+const viaLogin=p=>p==='google.com'?'com login na conta Google':/^(password|emailLink)$/.test(p||'')?'com login por link enviado ao e-mail':'com login próprio na plataforma';
 const assinantesCI=()=>{const e=emailDe(state.ent.ciEmail),n=String(state.ent.ciNome||'').trim();return/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)&&n?[{email:e,nome:n}]:[]};
 const ciLogin=()=>store.modo==='nuvem'&&!!store.nv?.assinar&&assinantesCI().length>0;
 const souAssinante=()=>ciLogin()&&emailDe(store.email)===emailDe(state.ent.ciEmail);
@@ -1506,15 +1508,15 @@ async function assinarCI(i){
   if(!souAssinante())return;if(!navigator.onLine)return toast('Sem internet: a assinatura precisa de conexão.');
   const c=calc(i);if(!c.lanc)return toast(`${MES[i-1]} está sem apuração: lance o mês antes de assinar a CI.`);
   const pr=(state.meses[i]||{}).proc||{},dt=pr.aut||hojeISO(),an=ciAnexosPend(i),C=ciConteudo(i,an,dtISO(dt)),chave='ci:'+i;
-  if(!await perguntar(`Assinar a CI nº ${ciNum(pr.ci)}?`,`<p>Você vai assinar com a sua conta Google (<b>${esc(store.email)}</b>) a comunicação interna do PASEP de ${MES[i-1].toLowerCase()}/${state.ano}.</p>
+  if(!await perguntar(`Assinar a CI nº ${ciNum(pr.ci)}?`,`<p>Você vai assinar com o seu login (<b>${esc(store.email)}</b>) a comunicação interna do PASEP de ${MES[i-1].toLowerCase()}/${state.ano}.</p>
     <ul><li>Signatário: <b>${esc(C.sig[0])}</b>${C.sig[1]?', '+esc(C.sig[1]):''}</li><li>${esc(C.data)}</li><li>Contribuição ${brl(c.D)} · retenções ${brl(c.E)} · ${c.R>0?'a recolher '+brl(c.R):'sem saldo a recolher'}</li><li>Anexos citados: ${an.length?esc(nomesAnexos(an)):'os relacionados no índice do processo'}</li></ul>
     <p>Para ler a CI antes, toque em “Baixar só a CI”. A assinatura fica registrada com a hora do servidor e não pode ser desfeita; se a CI mudar depois, será preciso assinar de novo.</p>`,'Assinar'))return;
   proc.assinando=true;renderProc();
   try{const r=await store.nv.assinar({...ciReg(i,C,true),ano:state.ano,chave,nome:C.sig[0],cargo:C.sig[1],ato:C.sig[2],dt,anexos:an},(state.autent||{})[chave]||'');
     const m=M(i);m.proc={...(m.proc||{}),ciAnexos:an,ciEm:dt};(state.autent||={})[chave]=C.h;salvar();
     if(!store.ass.some(a=>a.h===r.h))store.ass=[...store.ass,r];
-    toast(r.ja?'Esta CI já estava assinada com a sua conta.':`CI nº ${ciNum(pr.ci)} assinada com a sua conta Google.`)}
-  catch(e){toast(e&&e.code==='permission_denied'?`O Firestore não aceitou a assinatura: as regras publicadas precisam ter ${store.email} e o nome “${C.sig[0]}” como em Parâmetros › Comunicação interna. Publique as regras de novo (Parâmetros › Nuvem › Regras de acesso).`:'Não foi possível assinar: '+(e?.message||e))}
+    toast(r.ja?'Esta CI já estava assinada com o seu login.':`CI nº ${ciNum(pr.ci)} assinada com o seu login.`)}
+  catch(e){toast(e&&e.code==='permission_denied'?`O Firestore não aceitou a assinatura: as regras publicadas precisam ter ${store.email} e o nome “${C.sig[0]}” como em Parâmetros › Comunicação interna, e o login precisa ser o da conta Google ou o do link enviado ao e-mail. Publique as regras de novo (Parâmetros › Nuvem › Regras de acesso).`:'Não foi possível assinar: '+(e?.message||e))}
   finally{proc.assinando=false;render()}}
 /* guarda no mês o que a CI emitida usou (anexos e data), para o "Conferir código" refazer o hash */
 function ciRegistrar(i,anexos){const m=M(i);m.proc={...(m.proc||{}),ciAnexos:anexos||[],ciEm:hojeISO()};salvar();const pr=m.proc;emitirCI(i,ciConteudo(i,anexos,pr.aut?new Date(pr.aut+'T12:00'):new Date()))}
@@ -1533,8 +1535,8 @@ function pdfCI(i,anexos=null,previa=false){
   const ys=assinarPDF(w,[[C.sig[0].toUpperCase()||'NOME: ______________________',C.sig[1],C.sig[2]]],{align:'left',size:11.5});
   {const qs=24,mg=w.mg;qrPDF(doc,lg&&!ass?C.h:qrTexto(C.h,previa),mg+w.cw-qs,ys-1,qs);
     doc.setFont('helvetica','bold');doc.setFontSize(7.5);
-    const la=lg?doc.splitTextToSize(pdfL(ass?`Assinado eletronicamente por ${C.sig[0]}, com login na conta Google, em ${fdata(ass.em||new Date())} às ${hmin(ass.em||new Date())}.`
-      :`Aguardando a assinatura eletrônica de ${C.sig[0]}, com login na conta Google. Esta via não vale como CI assinada.`),w.cw-qs-6):[];
+    const la=lg?doc.splitTextToSize(pdfL(ass?`Assinado eletronicamente por ${C.sig[0]}, ${viaLogin(ass.provedor)}, em ${fdata(ass.em||new Date())} às ${hmin(ass.em||new Date())}.`
+      :`Aguardando a assinatura eletrônica de ${C.sig[0]}, com login próprio na plataforma. Esta via não vale como CI assinada.`),w.cw-qs-6):[];
     w.quebra(lg?10+la.length*3.4:C.sh?24:12);let yt=w.y+1;doc.setTextColor(85,85,85);
     if(lg){if(!ass)doc.setTextColor(176,42,20);la.forEach((l,k)=>doc.text(l,mg,yt+k*3.4));doc.setTextColor(85,85,85);yt+=la.length*3.4+1.6}
     else if(C.sh){doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.text(pdfL('Assinatura eletrônica · hash SHA-256'),mg,yt);
@@ -1712,7 +1714,7 @@ function renderPar(){
   <section class="sheet"><h2>Assinaturas dos relatórios</h2><p class="note">Saem na memória de cálculo, no demonstrativo anual e na memória do IPI, cada uma com assinatura eletrônica por hash SHA-256 calculada sobre o conteúdo do relatório e os dados de quem assina, e com o QR code do código de verificação. O contador também assina a lista de conferência e o despacho do processo.</p>
    <div class="grid3">${campo('apNome','Responsável pela apuração: nome')}${campo('apCrc','Responsável pela apuração: CRC','text','MS-000000/O-0')}${campo('local','Local')}${campo('ctNome','Contador responsável: nome')}${campo('ctCrc','Contador responsável: CRC','text','MS-000000/O-0')}</div></section>
   <section class="sheet"><h2>Comunicação interna (CI)</h2><p class="note">A CI abre o processo de arquivamento. O número de cada CI é informado na aba Processo.</p>
-   <div class="grid3">${campo('ciNome','Assinada por')}${campo('ciCargo','Cargo')}${campo('ciAto','Ato de designação')}${campo('ciEmail','E-mail Google de quem assina (login)','email','em branco: assinatura por hash')}${campo('ciDe','De (setor de origem)','text','em branco: linha para preencher')}${campo('ciPara','Para (destinatário)','text','em branco: linha para preencher')}${campo('ciVoc','Vocativo (opcional)','text','ex.: Senhor Superintendente,')}</div>
+   <div class="grid3">${campo('ciNome','Assinada por')}${campo('ciCargo','Cargo')}${campo('ciAto','Ato de designação')}${campo('ciEmail','E-mail de quem assina (login)','email','em branco: assinatura por hash')}${campo('ciDe','De (setor de origem)','text','em branco: linha para preencher')}${campo('ciPara','Para (destinatário)','text','em branco: linha para preencher')}${campo('ciVoc','Vocativo (opcional)','text','ex.: Senhor Superintendente,')}</div>
    <p class="note" id="ciLoginNota">${ciNotaLogin()}</p>
    <p style="margin:18px 0 6px"><b>Timbrado</b> · ${timb.d?`${esc(timb.d.nome)}, carregado por você: ${esc(timbResumo(timb.d))}. ${store.modo==='nuvem'?'Fica na nuvem e vale para todos os computadores.':'Fica guardado neste navegador.'}`:TIMB_PAD?`padrão da plataforma: ${esc(TIMB_PAD.nome)} da Secretaria Municipal de Planejamento, Receita e Administração (Superintendência de Finanças, Setor de Contabilidade). A CI sai nele; para usar outro, carregue o .docx.`:'nenhum carregado: a CI sai com o cabeçalho simples da plataforma.'}</p>
    <div class="acts"><label class="btnf"><input type="file" id="timbIn" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">${timbUso()?'Trocar timbrado (.docx)':'Carregar timbrado (.docx)'}</label>${timb.d&&TIMB_PAD?'<button data-a="timbRm">Voltar ao timbrado padrão</button>':timb.d?'<button data-a="timbRm">Retirar timbrado</button>':''}<button data-a="ciTeste">Baixar CI de ${MES[ui.mes-1].toLowerCase()} para conferir</button></div></section>
@@ -1731,14 +1733,14 @@ function renderPar(){
    <div class="acts"><button class="pri" data-go="xlsx">Exportar planilha Excel</button><button data-go="json">Baixar backup (.json)</button><label class="drop" style="padding:0 16px;min-height:44px;display:inline-grid;border-width:1px;border-style:solid;color:var(--ink);font-weight:500"><span style="font-size:16px">Restaurar backup (.json)</span><input type="file" accept=".json,application/json" id="bkIn"></label><button class="danger" data-a="zerar">Apagar dados de ${state.ano}</button></div></section>`;
 }
 function ciNotaLogin(){const E=state.ent,as=assinantesCI();
-  if(store.modo!=='nuvem')return'Com a nuvem conectada, a CI pode exigir a assinatura da própria pessoa, com a conta Google dela: basta informar o e-mail acima. Neste navegador, a CI sai com a assinatura eletrônica por hash.';
-  if(!as.length)return String(E.ciEmail||'').trim()?'<span class="warn">O e-mail informado não é válido: a CI segue com a assinatura eletrônica por hash.</span>':'Em branco, a CI sai com a assinatura eletrônica por hash. Para que a própria pessoa assine, com a conta Google dela, informe o e-mail acima e publique as regras de acesso de novo (Parâmetros › Nuvem).';
-  return`A CI só sai assinada depois que <b>${esc(as[0].nome)}</b> entrar na plataforma com <b>${esc(as[0].email)}</b> e tocar em “Assinar”, na aba Processo; quem prepara o processo toca em “Pedir assinatura”. ${store.regrasAss==='antigas'?'<span class="warn">As regras publicadas no Firestore ainda não protegem essa assinatura: abra Nuvem › Regras de acesso, copie e publique as regras de novo.</span>':store.regrasAss==='ok'?'As regras publicadas já têm a assinatura com login; se trocar o nome ou o e-mail, publique-as de novo.':'Publique as regras de acesso de novo sempre que trocar o nome ou o e-mail.'}`}
+  if(store.modo!=='nuvem')return'Com a nuvem conectada, a CI pode exigir a assinatura da própria pessoa, com o login dela (conta Google ou link no e-mail): basta informar o e-mail acima. Neste navegador, a CI sai com a assinatura eletrônica por hash.';
+  if(!as.length)return String(E.ciEmail||'').trim()?'<span class="warn">O e-mail informado não é válido: a CI segue com a assinatura eletrônica por hash.</span>':'Em branco, a CI sai com a assinatura eletrônica por hash. Para que a própria pessoa assine, com o login dela (conta Google ou link no e-mail), informe o e-mail acima e publique as regras de acesso de novo (Parâmetros › Nuvem).';
+  return`A CI só sai assinada depois que <b>${esc(as[0].nome)}</b> entrar na plataforma com <b>${esc(as[0].email)}</b> e tocar em “Assinar”, na aba Processo; quem prepara o processo toca em “Pedir assinatura”. Sem conta Google, a entrada é pelo link de acesso enviado a esse e-mail (no Firebase, Authentication › Método de login › E-mail/senha › Link do e-mail). ${store.regrasAss==='antigas'?'<span class="warn">As regras publicadas no Firestore ainda não protegem essa assinatura: abra Nuvem › Regras de acesso, copie e publique as regras de novo.</span>':store.regrasAss==='ok'?'As regras publicadas já têm a assinatura com login; se trocar o nome ou o e-mail, publique-as de novo.':'Publique as regras de acesso de novo sempre que trocar o nome ou o e-mail.'}`}
 function secNuvem(){
   const nv=window.PasepNuvem;if(!nv)return'';
   if(store.modo==='nuvem'){const i=nv.info();return`<section class="sheet" id="secNuvem"><h2>Nuvem</h2><p class="note">Conectado como <b>${esc(store.email)}</b> ao projeto Firebase <b>${esc(i.projeto||'')}</b>. Cada exercício fica em um documento do Cloud Firestore e aparece, atualizado, em todos os computadores em que alguém entrar com uma conta liberada nas regras de acesso. Sem internet, as alterações ficam neste aparelho e são enviadas quando a conexão voltar. Evite duas pessoas alterando o mesmo exercício ao mesmo tempo: vale a última gravação. Cada relatório e CI emitidos ficam registrados para a conferência pública pelo QR code; para a página pública conseguir ler esses registros, e para a CI ser assinada com o login de quem assina, publique as regras de acesso de novo depois desta versão.${store.info&&store.info.em?` Última gravação de ${state.ano}: ${hhmm(store.info.em)}${store.info.por?' por '+esc(store.info.por):''}.`:''}</p>
    <div class="acts"><button data-nv="regras">Regras de acesso (e-mails liberados)</button><button data-nv="config">Configuração do Firebase</button><button data-nv="sair">Sair</button></div></section>`}
-  return`<section class="sheet" id="secNuvem"><h2>Nuvem</h2><p class="note">A plataforma está usando só este navegador. Conectada ao Firebase, guarda cada exercício no Cloud Firestore, com login Google, e mostra os mesmos dados em qualquer computador. Ao conectar, os exercícios que ainda não existirem na nuvem são enviados a partir deste navegador.</p>
+  return`<section class="sheet" id="secNuvem"><h2>Nuvem</h2><p class="note">A plataforma está usando só este navegador. Conectada ao Firebase, guarda cada exercício no Cloud Firestore, com login (conta Google ou link no e-mail), e mostra os mesmos dados em qualquer computador. Ao conectar, os exercícios que ainda não existirem na nuvem são enviados a partir deste navegador.</p>
    <div class="acts"><button class="pri" data-nv="nuvem">Conectar à nuvem</button></div></section>`;
 }
 const par=$('#parBox');

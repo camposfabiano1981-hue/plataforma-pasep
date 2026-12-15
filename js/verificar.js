@@ -16,6 +16,8 @@
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const hexG = (h) => h.match(/.{1,8}/g).join(' ');
+  /* método de login gravado na assinatura (conferido pelas regras com o token de quem assinou) */
+  const via = (p) => (p === 'google.com' ? 'com login na conta Google' : /^(password|emailLink)$/.test(p || '') ? 'com login por link enviado ao e-mail' : 'com login próprio na plataforma');
   const quando = (d) => (d ? d.toLocaleString('pt-BR', { dateStyle: 'long', timeStyle: 'short' }) : 'data não informada');
 
   async function sha256(t) {
@@ -99,7 +101,7 @@
     const laEm = la && la.em && typeof la.em.toDate === 'function' ? la.em.toDate() : null;
     if (la && !sigs.some((s) => s.login && s.nome === la.nome)) sigs.push({ papel: 'Signatário da CI', nome: la.nome, cargo: la.cargo, ato: la.ato, login: true, ok: null });
     const pedeLogin = sigs.some((s) => s.login), loginOk = pedeLogin && !!la && sigs.some((s) => s.login && s.nome === la.nome);
-    const estadoLogin = (s) => (!s.login ? '' : la && la.nome === s.nome ? `<span class="conf ok">Assinada com login na conta Google em ${esc(quando(laEm))}</span>`
+    const estadoLogin = (s) => (!s.login ? '' : la && la.nome === s.nome ? `<span class="conf ok">Assinada ${esc(via(la.provedor))} em ${esc(quando(laEm))}</span>`
       : laErro ? '<span class="conf no">Não foi possível consultar a assinatura com login agora</span>' : '<span class="conf no">Assinatura com login não encontrada</span>');
 
     res.innerHTML =
@@ -110,7 +112,7 @@
         <dt>Documento</dt><dd>${esc(d.titulo)}</dd>
         <dt>Ente</dt><dd>${esc(ente)}</dd>
         <dt>Emitido em</dt><dd>${esc(quando(emitido))}</dd>${la ? `
-        <dt>Assinado em</dt><dd>${esc(quando(laEm))}, por ${esc(la.nome)}, com login na conta Google</dd>` : ''}
+        <dt>Assinado em</dt><dd>${esc(quando(laEm))}, por ${esc(la.nome)}, ${esc(via(la.provedor))}</dd>` : ''}
         <dt>Situação</dt><dd>${subst ? 'Substituído por emissão posterior' : 'Emissão vigente'}</dd>
       </dl></section>` +
       `<section class="sheet" style="margin-top:16px"><h2>Assinaturas eletrônicas</h2>${sigs.length ? `<ul class="ass">${sigs.map((s) => `<li><b>${esc(s.nome)}</b>${isCI ? (s.cargo ? ' · ' + esc(s.cargo) : '') + (s.ato ? `<br><span class="nota">${esc(s.ato)}</span>` : '') : (s.crc ? ' · ' + esc(/^CRC/i.test(s.crc) ? s.crc : 'CRC ' + s.crc) : '') + `<br><span class="nota">${esc(s.papel)}</span>`}${estadoLogin(s)}${s.hash ? `<code>${esc(s.hash)}</code><span class="conf ${s.ok ? 'ok' : 'no'}">${s.ok ? 'Hash da assinatura confere' : 'Hash da assinatura não confere'}</span>` : ''}</li>`).join('')}</ul>` : '<p class="nota">O documento foi emitido sem signatário informado.</p>'}</section>` +
