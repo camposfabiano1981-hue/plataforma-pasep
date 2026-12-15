@@ -353,7 +353,15 @@ function calc(i,st=state){
   let E=0;const porF={};for(const f of st.fontes){const t=((m.daf||{})[f.s]||[]).reduce((a,x)=>a+(+x||0),0);porF[f.s]=r2(t);E+=t}
   E=r2(E);return{...s,A,B,C,D,E,R:r2(D-E),porF,lanc:D>0};
 }
-const ipiCalc=b=>r2(b*(1-state.ent.fundeb/100)*state.ent.aliq/100);
+/* IPI-Exportação: o FUNDEB sai do bruto e o PASEP sai do que sobra, cada um arredondado ao centavo */
+const ipiPartes=b=>{const E=state.ent,f=r2(b*(+E.fundeb||0)/100),ba=r2(b-f),p=r2(ba*(+E.aliq||0)/100);return{f,ba,p,liq:r2(ba-p)}};
+const ipiCalc=b=>ipiPartes(b).p;
+/* bruto a partir do crédito líquido do DAF. A divisão pelo fator (0,792) pode errar o centavo: vale o bruto de outra fonte
+   (memória, Portal da Transparência, Comparativo) que confere com esse crédito; sem ela, o centavo cujo FUNDEB e PASEP deixam o crédito exato */
+function ipiBruto(liq,...ref){const E=state.ent,k=(1-(+E.fundeb||0)/100)*(1-(+E.aliq||0)/100);liq=r2(liq);if(!(k>0)||!liq)return liq;
+  for(const v of ref){const b=r2(v);if(b>0&&(ipiPartes(b).liq===liq||Math.abs(b*k-liq)<0.01))return b}
+  const x=liq/k,c0=Math.round(x*100),ok=[];for(let d=-3;d<=3;d++){const b=(c0+d)/100;if(ipiPartes(b).liq===liq)ok.push(b)}
+  return ok.length?ok.reduce((a,b)=>Math.abs(b-x)<Math.abs(a-x)?b:a):r2(x)}
 
 /* ---------- armazenamento: nuvem (Cloud Firestore, js/nuvem.js) ou só este navegador ---------- */
 const KEY='pasep:v1:';
@@ -621,7 +629,7 @@ function concMes(i){
   const D=m.dafRes||{},R=m.rec||{},E=state.ent,k=(1-(+E.fundeb||0)/100)*(1-(+E.aliq||0)/100),rows=[];
   for(const c of state.conc||[]){const sg=normTxt(c.daf).trim();if(!sg)continue;
     const F=D[sg]||Object.values(D).find(f=>f.cod.startsWith(sg));
-    const vd=F?(c.modo==='liq'?r2(F.cred-F.deb):c.modo==='ipi'?r2(F.cred/k):r2(F.cred)):null;
+    const vd=F?(c.modo==='liq'?r2(F.cred-F.deb):c.modo==='ipi'?ipiBruto(F.cred,+state.ipi[i]||0,+R[normCod(c.cod)]||0):r2(F.cred)):null;
     const n=normCod(c.cod),vr=m.rec&&n&&(n in R)?r2(R[n]):(m.rec?0:null);
     if(vd==null&&!vr)continue;rows.push({c,vd,vr,dif:vd!=null&&vr!=null?r2(vr-vd):null})}
   let fund=null;
@@ -645,12 +653,12 @@ function concHTML(i){
 /* ---------- IPI-Exportação ---------- */
 function renderIPI(){
   const f=state.ent.fundeb,al=state.ent.aliq;let T={b:0,fu:0,ba:0,p:0,r:0};
-  const rows=MES.map((n,k)=>{const i=k+1,b=+state.ipi[i]||0,fu=r2(b*f/100),ba=r2(b-fu),p=ipiCalc(b),r=calc(i).porF.IPI||0,d=r2(r-p);if(b){T.b+=b;T.fu+=fu;T.ba+=ba;T.p+=p}T.r+=r;
+  const rows=MES.map((n,k)=>{const i=k+1,b=+state.ipi[i]||0,pt=ipiPartes(b),fu=pt.f,ba=pt.ba,p=pt.p,r=calc(i).porF.IPI||0,d=r2(r-p);if(b){T.b+=b;T.fu+=fu;T.ba+=ba;T.p+=p}T.r+=r;
     return`<tr><td><b>${n}</b></td><td style="width:180px"><input class="in" inputmode="decimal" data-ipi="${i}" value="${b?num(b):''}" placeholder="0,00" aria-label="Valor bruto IPI ${n}"></td><td class=r>${b?num(fu):'—'}</td><td class=r>${b?num(ba):'—'}</td><td class=r><b>${b?num(p):'—'}</b></td><td class=r>${r?num(r):'—'}</td><td class="r${Math.abs(d)>0.05&&b?' warn':''}">${b||r?num(d):'—'}</td><td>${b?`<button data-lanca="${i}" style="min-height:36px;padding:0 10px">Lançar no DAF</button>`:''}</td></tr>`}).join('');
   $('#ipiBox').innerHTML=`<h1>IPI-Exportação: memória de cálculo</h1>
   <p class="lead">O FUNDEB retém ${f}% do valor bruto; o PASEP de ${al}% incide sobre o que sobra. A coluna “Retido no DAF” vem da apuração do mês, para conferir o que o Tesouro efetivamente reteve. “Lançar no DAF” grava o valor calculado na parcela 1 da fonte IPI.</p>
   <div class="sheet"><div class="scroll"><table class="ledger" style="cursor:default"><thead><tr><th>Mês</th><th class=r>Valor bruto</th><th class=r>FUNDEB ${f}%</th><th class=r>Base PASEP</th><th class=r>PASEP ${al}%</th><th class=r>Retido no DAF</th><th class=r>Diferença</th><th></th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td>Total</td><td class=r>${num(T.b)}</td><td class=r>${num(T.fu)}</td><td class=r>${num(T.ba)}</td><td class=r>${num(T.p)}</td><td class=r>${num(T.r)}</td><td class=r>${num(T.r-T.p)}</td><td></td></tr></tfoot></table></div>
-  <p class="note">Base constitucional: art. 159, II e § 3º, da Constituição; LC 61/1989. Diferenças em vermelho indicam retenção diferente do cálculo sobre a base líquida do FUNDEB. O DAF do Banco do Brasil credita o IPI-Exportação já líquido do FUNDEB e do PASEP (bruto × 80% × 99%); o leitor de PDF reconstitui o bruto a partir desse crédito.</p><div class="acts"><button data-go="importar">Importar repasse de IPI (PDF)</button><button data-go="rel-ipi">Visualizar e imprimir esta memória</button></div></div>`;
+  <p class="note">Base constitucional: art. 159, II e § 3º, da Constituição; LC 61/1989. Diferenças em vermelho indicam retenção diferente do cálculo sobre a base líquida do FUNDEB. O DAF do Banco do Brasil credita o IPI-Exportação já líquido do FUNDEB e do PASEP (bruto × 80% × 99%); o leitor de PDF reconstitui o bruto a partir desse crédito. Como a divisão pelo fator pode errar o centavo, ele fica com o bruto da memória ou do Portal da Transparência quando esse valor confere com o crédito.</p><div class="acts"><button data-go="importar">Importar repasse de IPI (PDF)</button><button data-go="rel-ipi">Visualizar e imprimir esta memória</button></div></div>`;
 }
 $('#ipiBox').addEventListener('change',e=>{const t=e.target;if(t.dataset.ipi){state.ipi[t.dataset.ipi]=r2(parseBR(t.value));salvar();keepFocus($('#ipiBox'),renderIPI)}});
 $('#ipiBox').addEventListener('click',e=>{const b=e.target.closest('[data-lanca]');if(!b)return;const i=+b.dataset.lanca,m=M(i),u=marcoUndo();m.daf.IPI=[ipiCalc(+state.ipi[i])];m.src['daf:IPI:0']='memória do IPI-Exportação';salvar();renderIPI();toast(`${MES[i-1]}: ${brl(m.daf.IPI[0])} lançado no DAF (IPI).`,u)});
@@ -724,8 +732,8 @@ function parseDAF(lines){
   const E=state.ent,k=(1-(+E.fundeb||0)/100)*(1-(+E.aliq||0)/100);let ipi=[];
   if(cred.length){
     if(itens.some(i=>i.fonte==='IPI'))ipi=cred.map(c=>({mes:c.mes,ano:c.ano,v:c.v,linha:c.linha}));
-    else for(const c of cred){const b=r2(c.v/k),p=ipiCalc(b);ipi.push({mes:c.mes,ano:c.ano,v:b,liq:c.v,linha:c.linha});
-      itens.push({ok:true,calc:true,data:c.data,mes:c.mes,ano:c.ano,fonte:'IPI',fundoTxt:c.fundoTxt,valor:p,linha:`${c.linha} — crédito líquido do FUNDEB e do PASEP. Bruto = ${num(c.v)} ÷ ${String(+k.toFixed(4)).replace('.',',')} = ${num(b)}; PASEP = ${num(b)} × ${100-(+E.fundeb||0)}% × ${String(E.aliq).replace('.',',')}% = ${num(p)}`,p:c.p})}
+    else for(const c of cred){const b=ipiBruto(c.v,+state.ipi[c.mes]||0),pt=ipiPartes(b),p=pt.p;ipi.push({mes:c.mes,ano:c.ano,v:b,liq:c.v,linha:c.linha});
+      itens.push({ok:true,calc:true,data:c.data,mes:c.mes,ano:c.ano,fonte:'IPI',fundoTxt:c.fundoTxt,valor:p,linha:`${c.linha} — crédito líquido do FUNDEB e do PASEP. Bruto = ${num(b)}: menos o FUNDEB de ${String(E.fundeb).replace('.',',')}% (${num(pt.f)}) e o PASEP de ${String(E.aliq).replace('.',',')}% sobre ${num(pt.ba)} (${num(p)}), cada um arredondado ao centavo, sobra o crédito de ${num(pt.liq)}`,p:c.p})}
   }
   for(const it of itens)if(it.ano&&it.ano!==state.ano)it.ok=false;
   const mesPer=periodo&&periodo.m1===periodo.m2&&periodo.a1===periodo.a2?periodo.m1:null;
@@ -1017,7 +1025,7 @@ async function exportarExcel(){
   ipw.getCell('A2').value=`Regra: FUNDEB ${E.fundeb}% sobre o bruto → PASEP ${E.aliq}% sobre a base líquida  |  CF, art. 159, II e § 3º; LC 61/1989`;
   ['Mês / competência','Valor bruto IPI-Exp. (R$)',`FUNDEB ${E.fundeb}% (R$)`,'Base PASEP (R$)',`PASEP ${E.aliq}% (R$)`,'Valor líquido ao ente (R$)','Retido no DAF (R$)'].forEach((t,q)=>hd(ipw.getCell(9,1+q),t));ipw.getRow(9).height=32;
   for(let i=1;i<=12;i++){const r=9+i,b=+state.ipi[i]||0;ipw.getCell(r,1).value=MESU[i-1];const cb=ipw.getCell(r,2);cb.value=b;cb.numFmt=MON;cb.fill=IN;
-    fx(ipw.getCell(r,3),`B${r}*${E.fundeb/100}`,b*E.fundeb/100);fx(ipw.getCell(r,4),`B${r}-C${r}`,b*(1-E.fundeb/100));fx(ipw.getCell(r,5),`ROUND(D${r}*${aliq},2)`,ipiCalc(b));fx(ipw.getCell(r,6),`D${r}-E${r}`,b*(1-E.fundeb/100)-ipiCalc(b));
+    fx(ipw.getCell(r,3),`ROUND(B${r}*${E.fundeb/100},2)`,ipiPartes(b).f);fx(ipw.getCell(r,4),`B${r}-C${r}`,ipiPartes(b).ba);fx(ipw.getCell(r,5),`ROUND(D${r}*${aliq},2)`,ipiCalc(b));fx(ipw.getCell(r,6),`D${r}-E${r}`,ipiPartes(b).liq);
     const iref=state.fontes.findIndex(f=>f.s==='IPI');if(iref>=0){const np=Math.max(8,...state.fontes.map(f=>(M(i).daf[f.s]||[]).length));fx(ipw.getCell(r,7),`'DAF-${MESU[i-1]}'!${colL(5+np)}${7+iref}`,calc(i).porF.IPI||0)}}
   ipw.getCell('A23').value=`TOTAL ${state.ano}`;ipw.getCell('A23').font={bold:true};for(let q=2;q<=7;q++){const L=colL(q);fx(ipw.getCell(23,q),`SUM(${L}10:${L}21)`,null)}
   menu.getColumn(1).width=5;menu.getColumn(2).width=18;for(let q=3;q<=8;q++)menu.getColumn(q).width=21;
@@ -1172,7 +1180,7 @@ function conferirCodigo(v){
     if(C.sh&&C.sh.startsWith(c))return{ok:true,t:`Confere: assinatura eletrônica de ${C.sig[0]}${C.sig[1]?', '+C.sig[1]:''}, na ${nm}, com os dados atuais da plataforma.`}}
   return{ok:false,t:`Não confere com nenhum relatório nem CI de ${state.ano} nos dados atuais. O documento pode ter sido emitido antes de uma alteração de valores ou de signatário, ser de outro exercício, ou o código foi digitado com erro.`}}
 function relCab(){const E=state.ent;return{ente:E.nome,linha:`CNPJ ${E.cnpj} · ${E.unid}`}}
-function ipiLinha(i){const b=+state.ipi[i]||0,fu=r2(b*state.ent.fundeb/100),ba=r2(b-fu),p=ipiCalc(b),r=calc(i).porF.IPI||0;return{b,fu,ba,p,r,d:r2(r-p)}}
+function ipiLinha(i){const b=+state.ipi[i]||0,pt=ipiPartes(b),fu=pt.f,ba=pt.ba,p=pt.p,r=calc(i).porF.IPI||0;return{b,fu,ba,p,r,d:r2(r-p)}}
 function ipiSec(h,meses){const E=state.ent,t={b:0,fu:0,ba:0,p:0,r:0};
   const rows=meses.map(i=>{const x=ipiLinha(i);for(const k in t)t[k]+=x[k];return{c:[MES[i-1],num(x.b),num(x.fu),num(x.ba),num(x.p),x.r?num(x.r):'—',num(x.d)]}});
   if(meses.length>1)rows.push({k:'tot',c:['Total',num(t.b),num(t.fu),num(t.ba),num(t.p),num(t.r),num(t.r-t.p)]});
@@ -1358,7 +1366,7 @@ function procChecks(i){
   const ipiReq=+state.ipi[i]>0||(c.porF.IPI||0)>0,fs=[];
   if(+state.ipi[i])fs.push(['memória',+state.ipi[i]]);if(r?.rec?.ipiRec)fs.push(['Comparativo',r.rec.ipiRec]);
   const rp=A.ipi?.rep,rpErr=rp&&(rp.outroMun?`o relatório é do município ${rp.municipio}`:rp.anoDoc&&rp.anoDoc!==state.ano?`o relatório é do exercício ${rp.anoDoc}`:''),ir=rpErr?null:rp?.rows.find(x=>x.mes===i);if(ir)fs.push(['Transparência',ir.valor]);
-  const di=d?.daf?r2(d.daf.ipi.filter(x=>x.mes===i).reduce((a,x)=>a+x.v,0)):0;if(di)fs.push(['DAF',di]);
+  const dl=d?.daf?d.daf.ipi.filter(x=>x.mes===i):[],di=!dl.length?0:dl.every(x=>x.liq)?ipiBruto(dl.reduce((a,x)=>a+x.liq,0),...fs.map(f=>f[1])):r2(dl.reduce((a,x)=>a+x.v,0));if(di)fs.push(['DAF',di]);
   if(ipiReq&&!A.ipi)add('Repasse de IPI-Exportação juntado','não juntado','pend');
   else if(A.ipi&&!A.ipi.rep)add('Repasse de IPI-Exportação',`${A.ipi.nome}: formato não reconhecido, confira manualmente`,'aviso');
   else if(A.ipi&&rpErr)add('Repasse de IPI-Exportação',rpErr,'erro');
