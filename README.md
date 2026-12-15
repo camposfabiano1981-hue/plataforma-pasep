@@ -26,7 +26,10 @@ timbrado.
      com a coluna **PERÍODO** (arrecadado no mês).
    - *Demonstrativo de Distribuição da Arrecadação* (DAF/BB): preenche as retenções de
      PASEP por fundo e parcela. O DAF credita o IPI-Exportação líquido; a plataforma
-     reconstitui o bruto (crédito ÷ 0,792).
+     reconstitui o bruto a partir do crédito (crédito ÷ 0,792, acertado ao centavo: o
+     FUNDEB de 20% e o PASEP de 1% são arredondados um de cada vez, então vale o bruto
+     que deixa exatamente aquele crédito, ou o da memória ou do Portal da Transparência
+     quando ele confere com o crédito).
    - *Repasse de IPI-Exportação* (Transparência MS): preenche a memória do IPI. Aceita a tela
      do IPI-Exportação com os meses do exercício ou a tela **Repasses aos municípios** de um só
      mês (vale a linha REPASSE DE IPI EXPORTAÇÃO; o mês vem do "Período de Repasse"). Se o
