@@ -298,7 +298,7 @@ const fdata=d=>d.toLocaleDateString('pt-BR');
 const hoje=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
 
 /* ---------- configuração padrão (planilha PASEP_PMC_v3) ---------- */
-const ENT={nome:'Município de Corumbá',cnpj:'03.330.461/0001-10',unid:'Prefeitura Municipal',aliq:1,fundeb:20,darf:'0885',dia:25,ipiCod:'1.7.2.1.52.0.0',dedFundeb:'9.5.1.0.00.00.00',fundebFora:'1.7.2.1.51.0.0',local:'Corumbá/MS',apNome:'',apCrc:'',ctNome:'',ctCrc:'',ciNome:'Luiz Henrique Maia de Paula',ciCargo:'Gerente de Contabilidade',ciAto:'Portaria “P” nº 735, de 19 de setembro de 2025',ciDe:'',ciPara:'',ciVoc:''};
+const ENT={nome:'Município de Corumbá',cnpj:'03.330.461/0001-10',unid:'Prefeitura Municipal',aliq:1,fundeb:20,darf:'0885',dia:25,ipiCod:'1.7.2.1.52.0.0',dedFundeb:'9.5.1.0.00.00.00',fundebFora:'1.7.2.1.51.0.0',local:'Corumbá/MS',apNome:'',apCrc:'',ctNome:'',ctCrc:'',ciNome:'Luiz Henrique Maia de Paula',ciCargo:'Gerente de Contabilidade',ciAto:'Portaria “P” nº 735, de 19 de setembro de 2025',ciEmail:'',ciDe:'',ciPara:'',ciVoc:''};
 const BLOCOS=[
  {id:'A1',nome:'Receitas correntes',sg:1,txt:'(+) compõe a base'},
  {id:'A2',nome:'Transferências de capital',sg:1,txt:'(+) compõe a base'},
@@ -359,7 +359,7 @@ const ipiCalc=b=>r2(b*(1-state.ent.fundeb/100)*state.ent.aliq/100);
 const KEY='pasep:v1:';
 /* modo 'nuvem': um documento por exercício (pasep/{ente}/exercicios/{ano}), em tempo real entre os computadores;
    prov: exercício aberto sem internet e ainda não baixado neste aparelho, que não é gravado (não sobrescreve a nuvem) */
-const store={ready:false,last:'',timer:0,modo:'local',nv:null,email:'',unsub:null,anos:new Set(),pend:false,info:null,prov:false,sinc:false,erro:''};
+const store={ready:false,last:'',timer:0,modo:'local',nv:null,email:'',unsub:null,anos:new Set(),pend:false,info:null,prov:false,sinc:false,erro:'',ass:[],assUnsub:null,assPronto:false,assAviso:false,regrasAss:''};
 const hhmm=d=>d.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
 function setSt(t,err,tip){const e=$('#st');e.textContent=t;e.classList.toggle('err',!!err);e.title=tip||''}
 function stPadrao(){
@@ -391,7 +391,7 @@ function flush(){
 }
 /* abre um exercício na nuvem e acompanha as alterações feitas em outros computadores */
 function ouvirAno(a){
-  store.unsub?.();store.ready=false;store.prov=false;store.sinc=false;store.pend=false;store.erro='';store.info=null;store.last='';
+  store.unsub?.();store.ready=false;store.prov=false;store.sinc=false;store.pend=false;store.erro='';store.info=null;store.last='';ouvirAss(a);
   document.body.classList.add('carregando');setSt('Carregando…');
   let espera=0;
   const inicial=(snap,semNuvem)=>{
@@ -419,12 +419,21 @@ function ouvirAno(a){
     if(antes&&!snap.doCache)toast(`Exercício ${a} atualizado${snap.salvoPor&&snap.salvoPor!==store.email?' por '+snap.salvoPor:' em outro computador'}.`);
   },e=>{store.erro=e&&e.code==='permission_denied'?'Sem permissão para ler a nuvem':'Falha na conexão com a nuvem';if(!store.ready)inicial(null,true);stPadrao()});
 }
+/* assinaturas com login do exercício (CI), em tempo real: quando quem assina assinar, todos veem */
+function ouvirAss(a){
+  store.assUnsub?.();store.assUnsub=null;store.ass=[];store.assPronto=false;store.assAviso=false;if(!store.nv?.ouvirAssinaturas)return;
+  store.assUnsub=store.nv.ouvirAssinaturas(a,l=>{const k=x=>x.map(y=>y.h).sort().join(),mudou=k(store.ass)!==k(l)||!store.assPronto;store.ass=l;store.assPronto=true;
+    if(!state||state.ano!==a||!store.ready)return;if(mudou)keepFocus(document.body,render);avisarPendentes()},()=>{store.assPronto=true})}
+/* ao entrar, quem assina é avisado das CIs que aguardam a assinatura dele */
+function avisarPendentes(){if(store.assAviso||!store.assPronto||!store.ready||!souAssinante())return;store.assAviso=true;
+  const n=[...Array(12)].filter((_,k)=>ciPendente(k+1)).length;if(n)toast(n>1?`Há ${n} CIs aguardando a sua assinatura (aba Processo).`:'Há uma CI aguardando a sua assinatura (aba Processo).')}
 function abrirAno(a){if(store.modo==='nuvem')ouvirAno(a);else{carregarLocal(a);aposCarregar()}}
 async function iniciarStore(){
   const nv=window.PasepNuvem;let r={modo:'local'};
   if(nv){try{r=await nv.iniciar()}catch(e){console.error(e);r={modo:'local'}}}
   if(r.modo==='nuvem'){store.modo='nuvem';store.nv=nv;store.email=r.email||'';
     nv.anos().then(l=>{for(const a of l)store.anos.add(a);if(state&&store.ready)keepFocus(document.body,render)}).catch(()=>{});
+    nv.regrasAssinatura?.().then(r=>{store.regrasAss=r;if(state&&store.ready&&ciLogin())keepFocus(document.body,render)}).catch(()=>{});
     addEventListener('online',stPadrao);addEventListener('offline',stPadrao)}
   modoUI();abrirAno(ui.ano);
 }
@@ -443,9 +452,9 @@ function anosSalvos(){
 }
 const BKP='pasep:bkp:',ultBkp=a=>{try{return localStorage.getItem(BKP+a)||''}catch{return''}};
 function aposCarregar(){
-  if(!state)state=novoEstado(ui.ano);timbCarregar();
+  if(!state)state=novoEstado(ui.ano);timbCarregar();if(store.modo==='nuvem')store.nv?.assinantes?.(assinantesCI());
   if(!ui.mesFix){let u=1;for(let i=1;i<=12;i++)if(calc(i).lanc)u=i;ui.mes=u}
-  stPadrao();render();gravarPref();
+  stPadrao();render();gravarPref();avisarPendentes();
 }
 function lerPref(){try{return JSON.parse(localStorage.getItem('pasep:ui')||'{}')}catch{return{}}}
 function gravarPref(){try{localStorage.setItem('pasep:ui',JSON.stringify({mes:ui.mes,ano:state.ano}))}catch{}}
@@ -524,6 +533,10 @@ function alertas(rel){
     const k=concMes(i);if(k){for(const r of k.rows)if(r.dif!=null&&Math.abs(r.dif)>TOL)out.push({n:'media',t:`${nm}: ${r.c.d} — a receita contabilizada (${brl(r.vr)}) difere do crédito no DAF (${brl(r.vd)}) em ${brl(r.dif)}. Confira se a receita foi registrada pelo valor bruto.`});
       if(k.fund&&k.fund.dif!=null&&Math.abs(k.fund.dif)>TOL)out.push({n:'media',t:`${nm}: a dedução do FUNDEB na receita (${brl(k.fund.vr)}) difere da soma das retenções (${brl(k.fund.esp)}) em ${brl(k.fund.dif)}.`})}
   }
+  if(!rel&&ciLogin()){const E=state.ent,eu=souAssinante();for(let i=1;i<=12;i++){const pr=(state.meses[i]||{}).proc||{};if(!pr.ciPed&&!store.ass.some(a=>a.chave==='ci:'+i))continue;
+    const s=ciSitu(i),ci=`a CI nº ${ciNum(pr.ci)}`,nm=MES[i-1];
+    if(s.st==='mudou')out.push({n:'media',t:`${nm}: ${ci} mudou depois da assinatura de ${E.ciNome} (${dtHora(s.a.em)}) e precisa ser assinada de novo${eu?' (aba Processo)':''}.`});
+    else if(ciPendente(i))out.push({n:eu?'alta':'info',t:eu?`${nm}: ${ci} aguarda a sua assinatura (aba Processo).`:`${nm}: ${ci} aguarda a assinatura de ${E.ciNome} com login.`})}}
   if(!rel&&store.modo==='local'&&Object.values(state.meses).length&&[...Array(12)].some((_,k)=>calc(k+1).lanc)){const b=ultBkp(state.ano),dias=b?(Date.now()-new Date(b))/864e5:1e9;
     if(dias>7)out.push({n:'info',t:b?`O último backup de ${state.ano} foi baixado em ${fdata(new Date(b))}. Baixe um novo para guardar as alterações fora deste navegador.`:`Os dados de ${state.ano} estão só neste navegador. Baixe o backup (.json) ou exporte a planilha para guardar uma cópia.`})}
   return out;
@@ -1083,8 +1096,9 @@ function registrarEmissao(chave,r){
   store.nv.registrarEmissao({...r,chave,ano:state.ano},ant||'').catch(e=>{if(au[chave]===r.h){if(ant)au[chave]=ant;else delete au[chave];salvar()}
     toast(e&&e.code==='permission_denied'?'Sem permissão para registrar o documento na conferência pública: confira as regras de acesso do Firestore.':'Não foi possível registrar o documento na conferência pública: '+((e&&e.message)||'erro desconhecido'))})}
 function emitirRel(md){const A=relAssin(md);registrarEmissao('rel:'+md.arq,{h:A.h,tipo:'relatorio',titulo:md.tit,conteudo:A.j,assinaturas:A.sig.filter(s=>s.nome).map(s=>({papel:s.papel,nome:s.nome,crc:s.crc,hash:s.h}))})}
-function emitirCI(i,C){registrarEmissao('ci:'+i,{h:C.h,tipo:'ci',titulo:`Comunicação interna nº ${ciNum(((state.meses[i]||{}).proc||{}).ci)} · PASEP ${MES[i-1].toLowerCase()}/${state.ano}`,conteudo:C.j,
-  assinaturas:C.sig[0]?[{papel:'Signatário da CI',nome:C.sig[0],cargo:C.sig[1],ato:C.sig[2],hash:C.sh}]:[]})}
+const ciReg=(i,C,login)=>({h:C.h,tipo:'ci',titulo:`Comunicação interna nº ${ciNum(((state.meses[i]||{}).proc||{}).ci)} · PASEP ${MES[i-1].toLowerCase()}/${state.ano}`,conteudo:C.j,
+  assinaturas:C.sig[0]?[{papel:'Signatário da CI',nome:C.sig[0],cargo:C.sig[1],ato:C.sig[2],hash:C.sh,...(login?{login:true}:{})}]:[]});
+function emitirCI(i,C,login=false){registrarEmissao('ci:'+i,ciReg(i,C,login))}
 /* conferência na plataforma: código digitado ou lido do QR code (câmera, PDF ou imagem) */
 const hex64=t=>(String(t||'').toLowerCase().match(/[0-9a-f]{64}/)||[])[0]||'';
 const RX_COD=/(?:[0-9a-f]{8} ){7}[0-9a-f]{8}/i;
@@ -1093,13 +1107,14 @@ async function mostrarConferencia(cs,origem=''){
   const p=$('#verRes');if(!p)return;p.className='vres';p.textContent='Conferindo…';
   const itens=[];
   for(const c of cs){const r=conferirCodigo(c);let g=null;
-    if(c.length===64&&store.modo==='nuvem'&&store.nv?.lerAutenticidade){try{g=await store.nv.lerAutenticidade(c)}catch(e){g={erro:(e&&e.code)||'erro'}}}
+    if(c.length===64&&store.modo==='nuvem'&&store.nv?.lerAutenticidade){try{g=await store.nv.lerAutenticidade(c);if(g.existe&&store.nv.lerAssinatura){try{const a=await store.nv.lerAssinatura(c);if(a.existe)g.ass=a}catch{}}}catch(e){g={erro:(e&&e.code)||'erro'}}}
     itens.push({c,r,g})}
   const ok=x=>x.r.ok||!!(x.g&&x.g.existe);
   p.className='vres '+(itens.length&&itens.every(ok)?'okc':'warn');
   p.innerHTML=(origem?`<p><b>${esc(origem)}</b></p>`:'')+itens.map(x=>{const g=x.g;let t=(cs.length>1||origem?`<b>${esc(hexG(x.c).slice(0,17))}…</b> `:'');
     if(g&&g.existe&&!x.r.ok)t+=esc(`Confere com o registro de emissão: “${g.titulo}”, emitido em ${dtHora(g.emitidoEm)}. Os dados atuais da plataforma mudaram depois dessa emissão.`);else t+=esc(x.r.t);
     if(g&&g.existe)t+=' '+esc(g.substituidoPor?`Há emissão posterior do mesmo documento (${dtHora(g.substituidoEm)}, código ${g.substituidoPor.slice(0,16)}…).`:x.r.ok?`Registrado na conferência pública em ${dtHora(g.emitidoEm)}; é a emissão vigente.`:'É a emissão vigente.')
+      +(g.ass?' '+esc(`Assinada com login na conta Google por ${g.ass.nome} em ${dtHora(g.ass.em)}.`):'')
       +(URL_CONF?` <a href="${esc(URL_CONF+'#'+x.c)}" target="_blank" rel="noopener">Abrir a conferência pública</a>`:'');
     else if(g&&g.erro)t+=' '+esc('Não foi possível consultar a conferência pública agora.');
     else if(g)t+=' '+esc('Sem registro na conferência pública.');
@@ -1150,6 +1165,8 @@ function conferirCodigo(v){
   for(const md of[...[...Array(12)].map((_,k)=>relMes(k+1)),relAno(),relIPI()]){const A=relAssin(md);
     if(A.h.startsWith(c))return{ok:true,t:`Confere: é o código de verificação do relatório “${md.tit}”, calculado com os dados atuais da plataforma.`};
     const s=A.sig.find(x=>x.h&&x.h.startsWith(c));if(s)return{ok:true,t:`Confere: assinatura eletrônica de ${s.nome}${s.crc?' ('+crcTxt(s.crc)+')':''}, ${s.papel.toLowerCase()}, no relatório “${md.tit}”, com os dados atuais da plataforma.`}}
+  for(const a of store.ass){const i=+String(a.chave).replace(/^ci:/,'');if(a.tipo!=='ci'||!(i>=1&&i<=12)||!a.dt)continue;const C=ciConteudo(i,a.anexos,dtISO(a.dt));
+    if(C.h===a.h&&C.h.startsWith(c))return{ok:true,t:`Confere: é o código de verificação da CI nº ${ciNum(((state.meses[i]||{}).proc||{}).ci)} (PASEP, ${MES[i-1].toLowerCase()}/${state.ano}), assinada com login na conta Google por ${a.nome} em ${dtHora(a.em)}, com os dados atuais da plataforma.`}}
   for(let i=1;i<=12;i++){const pr=(state.meses[i]||{}).proc,d=pr&&(pr.aut||pr.ciEm);if(!d)continue;const C=ciConteudo(i,pr.ciAnexos||null,new Date(d+'T12:00')),nm=`CI nº ${ciNum(pr.ci)} (PASEP, ${MES[i-1].toLowerCase()}/${state.ano})`;
     if(C.h.startsWith(c))return{ok:true,t:`Confere: é o código de verificação da ${nm}, com os dados atuais da plataforma.`};
     if(C.sh&&C.sh.startsWith(c))return{ok:true,t:`Confere: assinatura eletrônica de ${C.sig[0]}${C.sig[1]?', '+C.sig[1]:''}, na ${nm}, com os dados atuais da plataforma.`}}
@@ -1284,7 +1301,7 @@ rbox.addEventListener('click',async e=>{const b=e.target.closest('[data-r]');if(
 });
 
 /* ---------- processo de arquivamento ---------- */
-const proc={mes:null,ane:{},gerando:false,lendo:0};
+const proc={mes:null,ane:{},gerando:false,lendo:0,assinando:false};
 const PECAS=[
  {k:'rec',nome:'Comparativo da Receita Prevista/Arrecadada',orig:'Sistema contábil (Fiorilli SCPI)',tipo:'RECEITA'},
  {k:'daf',nome:'Demonstrativo de Distribuição da Arrecadação (DAF)',orig:'Banco do Brasil',tipo:'DAF'},
@@ -1356,6 +1373,10 @@ function procChecks(i){
   add('Vencimento do DARF',fdata(v)+(mud?` (${String(d0.getDate()).padStart(2,'0')}/${String(d0.getMonth()+1).padStart(2,'0')} cai ${d0.getDay()===0?'num domingo':d0.getDay()===6?'num sábado':'em feriado'})`:''),'ok');
   if(c.R>0){if(!m.pago)add('Data de pagamento registrada','não registrada','pend');else{const p=new Date(m.pago+'T12:00'),tarde=p>v;add('Data de pagamento registrada',`pago em ${fdata(p)}${tarde?': após o vencimento, confira multa e juros de mora':''}`,tarde?'aviso':'ok')}}
   add('Recibo da declaração juntado',A.reci?A.reci.nome:'não juntado',A.reci?'ok':'pend');
+  if(ciLogin()){const s=ciSitu(i),at=anexosTela();
+    if(s.st==='ok'){add('CI assinada com login',`${s.a.nome}, em ${dtHora(s.a.em)}`,'ok');
+      if(at.length&&at.join()!==s.a.anexos.join())add('Anexos citados na CI = peças juntadas',`a CI assinada cita ${s.a.anexos.length?nomesAnexos(s.a.anexos):'só o índice'}; juntadas agora: ${nomesAnexos(at)}`,'erro')}
+    else add('CI assinada com login',s.st==='mudou'?`a CI mudou depois da assinatura de ${s.a.nome} (${dtHora(s.a.em)}): precisa ser assinada de novo`:`aguardando a assinatura de ${E.ciNome}`,s.st==='mudou'?'erro':'pend')}
   return out;
 }
 function renderProc(){
@@ -1368,6 +1389,17 @@ function renderProc(){
     if(p.k==='ipi')return a.rep.resumo?`${pg} · resumo dos repasses de ${MES[a.rep.rows[0].mes-1].toLowerCase()}${a.rep.anoDoc?'/'+a.rep.anoDoc:''} · IPI-Exportação ${num(a.rep.rows[0].valor)}`:`${pg} · ${a.rep.rows.length} ${a.rep.rows.length>1?'meses':'mês'} no relatório`;
     if(p.k==='darf')return`${pg}${a.cod?' · código '+E.darf:''}`;return pg};
   const gen=(n,t,o,st)=>`<li><b class="n">${n}</b><div><span class="nm">${t}</span><small>${o}</small>${st?`<small class="${st[1]}">${st[0]}</small>`:''}</div><div class="ac"><span class="sx auto">gerada</span></div></li>`;
+  /* peça 2 com assinatura por login: situação e ação (quem assina assina; os demais pedem a assinatura) */
+  const ciPeca=()=>{const s=ciSitu(i),nmA=esc(E.ciNome),at=anexosTela(),outros=s.st==='ok'&&at.length&&at.join()!==s.a.anexos.join(),eu=souAssinante(),ls=[];
+    ls.push(timbUso()?[`no timbrado ${esc(timb.d?timb.d.nome:'padrão da Secretaria')}`,'okc']:['sem timbrado: carregue o .docx em Parâmetros','warn']);
+    if(s.st==='ok')ls.push([`assinada com login por ${esc(s.a.nome)} em ${esc(dtHora(s.a.em))}`,'okc']);
+    else if(s.st==='mudou')ls.push([`mudou depois da assinatura de ${esc(s.a.nome)} (${esc(dtHora(s.a.em))}): precisa ser assinada de novo`,'warn']);
+    else ls.push([eu?'aguardando a sua assinatura':pr.ciPed?`aguardando a assinatura de ${nmA} · pedida em ${esc(dtHora(new Date(pr.ciPed.em)))}${pr.ciPed.por?' por '+esc(pr.ciPed.por):''}`:`precisa da assinatura de ${nmA}, com a conta Google: toque em “Pedir assinatura”`,'warn']);
+    if(outros)ls.push([`a CI assinada cita outros anexos (${esc(s.a.anexos.length?nomesAnexos(s.a.anexos):'só o índice')}): ${eu?'assine de novo':'peça nova assinatura'}`,'warn']);
+    if(store.regrasAss==='antigas')ls.push(['as regras publicadas no Firestore ainda não protegem a assinatura com login: publique-as de novo (Parâmetros › Nuvem › Regras de acesso)','warn']);
+    const bt=proc.assinando?'<button disabled><span class="spin"></span>Assinando…</button>':s.st==='ok'&&!outros?'<span class="sx ok">assinada</span>'
+      :eu?`<button class="pri" data-cia="assinar">${s.st==='pend'?'Assinar':'Assinar de novo'}</button>`:`<button data-cia="pedir">${pr.ciPed||s.st!=='pend'?'Pedir de novo':'Pedir assinatura'}</button>`;
+    return`<li><b class="n">2</b><div><span class="nm">Comunicação interna nº ${esc(ciNum(pr.ci))}</span><small>Assinada por ${nmA} com login na conta Google</small>${ls.map(([t,c])=>`<small class="${c}">${t}</small>`).join('')}</div><div class="ac">${bt}</div></li>`};
   const slot=(p,n)=>{const a=A[p.k],acc=p.img?'.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png':'.pdf,application/pdf',opc=(p.k==='ipi'&&!ipiReq)||(p.k==='darf'&&c.R<=0);
     return`<li><b class="n">${n}</b><div><span class="nm">${esc(pecaNome(p))}</span><small>${esc(p.orig)}${opc?' · opcional neste mês':''}</small>${a?`<small class="${a.tipo==='?'||a.img?'warn':'okc'}">${esc(a.nome)} · ${esc(desc(p,a))}</small>`:''}</div><div class="ac"><label class="btnf"><input type="file" data-slot="${p.k}" accept="${acc}">${a?'Trocar':'Anexar'}</label>${a?`<button data-rm="${p.k}">Retirar</button>`:''}</div></li>`};
   box.innerHTML=`<h1>Processo de arquivamento</h1>
@@ -1377,7 +1409,7 @@ function renderProc(){
    <div class="sheet"><h2>Peças do processo</h2>
     <label class="drop pdrop"><input type="file" multiple data-auto="1" accept=".pdf,application/pdf"><strong>Solte aqui os PDFs de ${nm}</strong><span>Comparativo, DAF, repasse de IPI, DARF e recibo: cada arquivo é reconhecido e juntado na peça certa</span></label>
     ${proc.lendo?`<p><span class="spin"></span>Lendo ${proc.lendo} ${proc.lendo>1?'arquivos':'arquivo'}…</p>`:''}
-    <ol class="pecas">${gen(1,'Capa e índice','Plataforma PASEP')}${gen(2,`Comunicação interna nº ${ciNum(pr.ci)}`,`Assinada por ${E.ciNome||'(defina em Parâmetros)'}`,timbUso()?[`no timbrado ${timb.d?timb.d.nome:'padrão da Secretaria'}${E.ciNome?' · assinatura eletrônica por hash':''}`,'okc']:['sem timbrado: carregue o .docx em Parâmetros','warn'])}${gen(3,'Memória de cálculo do PASEP','Plataforma PASEP',c.lanc?[`apuração de ${nm}: a recolher ${brl(c.R)}`,'okc']:['mês sem apuração','warn'])}
+    <ol class="pecas">${gen(1,'Capa e índice','Plataforma PASEP')}${ciLogin()?ciPeca():gen(2,`Comunicação interna nº ${ciNum(pr.ci)}`,`Assinada por ${E.ciNome||'(defina em Parâmetros)'}`,timbUso()?[`no timbrado ${timb.d?timb.d.nome:'padrão da Secretaria'}${E.ciNome?' · assinatura eletrônica por hash':''}`,'okc']:['sem timbrado: carregue o .docx em Parâmetros','warn'])}${gen(3,'Memória de cálculo do PASEP','Plataforma PASEP',c.lanc?[`apuração de ${nm}: a recolher ${brl(c.R)}`,'okc']:['mês sem apuração','warn'])}
     ${PECAS.map((p,k)=>slot(p,k+4)).join('')}${gen(9,'Lista de conferência','Plataforma PASEP')}${gen(10,'Despacho e termo de arquivamento','Plataforma PASEP',pend.length?['sai quando não houver pendências','warn']:['será emitido','okc'])}</ol>
     <p class="note">Os arquivos anexados ficam só nesta tela enquanto ela está aberta; não são salvos. Nº do processo, data de autuação e data de pagamento ficam salvos no mês.</p></div>
    <div class="sheet"><h2>Lista de conferência</h2><div class="scroll"><table class="ledger ck stack"><thead><tr><th>Verificação</th><th>Resultado</th><th>Situação</th></tr></thead><tbody>${ck.map(x=>`<tr><td>${esc(x.t)}</td><td>${esc(x.v)}</td><td><span class="sx ${x.s}">${esc(x.lab||SX[x.s])}</span></td></tr>`).join('')}</tbody></table></div>
@@ -1394,7 +1426,8 @@ pbox.addEventListener('change',e=>{const t=e.target;
   else if(k==='pago'){M(proc.mes).pago=t.value;salvar()}
   else{const m=M(proc.mes);m.proc={...(m.proc||{}),[k]:t.value.trim()};salvar()}
   keepFocus(pbox,renderProc)});
-pbox.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.rm){delete proc.ane[b.dataset.rm];renderProc()}if(b.dataset.pg&&!proc.gerando)gerarProcesso();if(b.dataset.ci)baixarCI(proc.mes||ui.mes,PECAS.filter(p=>proc.ane[p.k]).map(p=>p.k),true).catch(err=>toast('Não foi possível gerar a CI: '+(err?.message||err)))});
+pbox.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.rm){delete proc.ane[b.dataset.rm];renderProc()}if(b.dataset.pg&&!proc.gerando)gerarProcesso();if(b.dataset.ci)baixarCI(proc.mes||ui.mes,PECAS.filter(p=>proc.ane[p.k]).map(p=>p.k),true).catch(err=>toast('Não foi possível gerar a CI: '+(err?.message||err)));
+  if(b.dataset.cia==='pedir')ciPedir(proc.mes||ui.mes);if(b.dataset.cia==='assinar'&&!proc.assinando)assinarCI(proc.mes||ui.mes)});
 ['dragenter','dragover'].forEach(ev=>pbox.addEventListener(ev,e=>{const d=e.target.closest?.('.pdrop');if(d){e.preventDefault();d.classList.add('over')}}));
 ['dragleave','drop'].forEach(ev=>pbox.addEventListener(ev,e=>{const d=e.target.closest?.('.pdrop');if(!d)return;e.preventDefault();d.classList.remove('over');if(ev==='drop')[...e.dataTransfer.files].forEach(f=>anexar(f,null))}));
 /* peças geradas (jsPDF, A4, margem superior livre para o carimbo de folhas) */
@@ -1447,10 +1480,48 @@ function ciConteudo(i,anexos,dt){
   t.sh=t.sig[0]?sha256([t.h,'CI',...t.sig].join('|')):'';
   return t}
 const hojeISO=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+/* assinatura da CI com o login de quem assina: no site com nuvem, quando o e-mail Google dessa pessoa está em Parâmetros.
+   Ela entra com a própria conta e assina; as regras do Firestore só deixam essa conta gravar a assinatura (pasep/{ente}/assinaturas/{código}).
+   Sem nuvem ou sem o e-mail, a CI sai com a assinatura eletrônica por hash, como antes. */
+const emailDe=v=>String(v||'').trim().toLowerCase();
+const assinantesCI=()=>{const e=emailDe(state.ent.ciEmail),n=String(state.ent.ciNome||'').trim();return/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)&&n?[{email:e,nome:n}]:[]};
+const ciLogin=()=>store.modo==='nuvem'&&!!store.nv?.assinar&&assinantesCI().length>0;
+const souAssinante=()=>ciLogin()&&emailDe(store.email)===emailDe(state.ent.ciEmail);
+const dtISO=s=>new Date(s+'T12:00');
+const hmin=d=>d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+const anexosTela=()=>PECAS.filter(p=>proc.ane[p.k]).map(p=>p.k);
+/* anexos que a CI cita ao ser assinada: os juntados nesta tela ou, sem nenhum, os do pedido de assinatura */
+const ciAnexosPend=i=>{const t=anexosTela();return t.length?t:(((state.meses[i]||{}).proc||{}).ciAnexos||[])};
+/* ok: assinada, e o conteúdo de hoje é o assinado; mudou: assinada, mas o conteúdo mudou depois; pend: aguardando a assinatura */
+function ciSitu(i){
+  const pr=(state.meses[i]||{}).proc||{},rs=store.ass.filter(a=>a.tipo==='ci'&&a.chave==='ci:'+i&&a.dt).sort((x,y)=>(y.em||0)-(x.em||0));
+  for(const a of rs){const C=ciConteudo(i,a.anexos,dtISO(a.dt));if(C.h===a.h)return{st:'ok',a,C}}
+  const dt=pr.aut||hojeISO();return{st:rs.length?'mudou':'pend',a:rs[0]||null,dt,C:ciConteudo(i,ciAnexosPend(i),dtISO(dt))}}
+/* pedido de assinatura ainda não atendido (inclui CI assinada que mudou depois ou com outros anexos) */
+function ciPendente(i){const pr=(state.meses[i]||{}).proc||{};if(!pr.ciPed)return false;const s=ciSitu(i);return s.st!=='ok'||(pr.ciAnexos||[]).join()!==s.a.anexos.join()}
+const nomesAnexos=an=>listaE(an.map(k=>k==='darf'?`o DARF código ${state.ent.darf}`:ANEXO_CI[k]).filter(Boolean));
+function ciPedir(i){const m=M(i),an=anexosTela();m.proc={...(m.proc||{}),ciAnexos:an,ciPed:{em:new Date().toISOString(),por:store.email||''}};salvar();renderProc();
+  toast(`Pedido registrado: ${state.ent.ciNome} vê a CI de ${MES[i-1].toLowerCase()} ao entrar na plataforma${an.length?'':' (sem anexos citados: junte as peças antes de pedir, para a CI citá-las)'}.`)}
+async function assinarCI(i){
+  if(!souAssinante())return;if(!navigator.onLine)return toast('Sem internet: a assinatura precisa de conexão.');
+  const c=calc(i);if(!c.lanc)return toast(`${MES[i-1]} está sem apuração: lance o mês antes de assinar a CI.`);
+  const pr=(state.meses[i]||{}).proc||{},dt=pr.aut||hojeISO(),an=ciAnexosPend(i),C=ciConteudo(i,an,dtISO(dt)),chave='ci:'+i;
+  if(!await perguntar(`Assinar a CI nº ${ciNum(pr.ci)}?`,`<p>Você vai assinar com a sua conta Google (<b>${esc(store.email)}</b>) a comunicação interna do PASEP de ${MES[i-1].toLowerCase()}/${state.ano}.</p>
+    <ul><li>Signatário: <b>${esc(C.sig[0])}</b>${C.sig[1]?', '+esc(C.sig[1]):''}</li><li>${esc(C.data)}</li><li>Contribuição ${brl(c.D)} · retenções ${brl(c.E)} · ${c.R>0?'a recolher '+brl(c.R):'sem saldo a recolher'}</li><li>Anexos citados: ${an.length?esc(nomesAnexos(an)):'os relacionados no índice do processo'}</li></ul>
+    <p>Para ler a CI antes, toque em “Baixar só a CI”. A assinatura fica registrada com a hora do servidor e não pode ser desfeita; se a CI mudar depois, será preciso assinar de novo.</p>`,'Assinar'))return;
+  proc.assinando=true;renderProc();
+  try{const r=await store.nv.assinar({...ciReg(i,C,true),ano:state.ano,chave,nome:C.sig[0],cargo:C.sig[1],ato:C.sig[2],dt,anexos:an},(state.autent||{})[chave]||'');
+    const m=M(i);m.proc={...(m.proc||{}),ciAnexos:an,ciEm:dt};(state.autent||={})[chave]=C.h;salvar();
+    if(!store.ass.some(a=>a.h===r.h))store.ass=[...store.ass,r];
+    toast(r.ja?'Esta CI já estava assinada com a sua conta.':`CI nº ${ciNum(pr.ci)} assinada com a sua conta Google.`)}
+  catch(e){toast(e&&e.code==='permission_denied'?`O Firestore não aceitou a assinatura: as regras publicadas precisam ter ${store.email} e o nome “${C.sig[0]}” como em Parâmetros › Comunicação interna. Publique as regras de novo (Parâmetros › Nuvem › Regras de acesso).`:'Não foi possível assinar: '+(e?.message||e))}
+  finally{proc.assinando=false;render()}}
 /* guarda no mês o que a CI emitida usou (anexos e data), para o "Conferir código" refazer o hash */
 function ciRegistrar(i,anexos){const m=M(i);m.proc={...(m.proc||{}),ciAnexos:anexos||[],ciEm:hojeISO()};salvar();const pr=m.proc;emitirCI(i,ciConteudo(i,anexos,pr.aut?new Date(pr.aut+'T12:00'):new Date()))}
 function pdfCI(i,anexos=null,previa=false){
-  const doc=novoPDF(),T=timbUso(),pr=(state.meses[i]||{}).proc||{},dt=pr.aut?new Date(pr.aut+'T12:00'):new Date(),H=doc.internal.pageSize.getHeight(),C=ciConteudo(i,anexos,dt),E=state.ent;
+  const lg=ciLogin(),s=lg?ciSitu(i):null,ass=lg&&!previa&&s.st==='ok'?s.a:null;
+  const doc=novoPDF(),T=timbUso(),pr=(state.meses[i]||{}).proc||{},dt=pr.aut?new Date(pr.aut+'T12:00'):new Date(),H=doc.internal.pageSize.getHeight(),E=state.ent,
+    C=ass?s.C:lg&&!previa?s.C:ciConteudo(i,anexos,dt);
   let w;
   if(T){const lay=timbDesenhar(doc,T,1,1);w=escritor(doc,lay.corpo+3,{mg:T.mg.left,bot:H-lay.rodape+5,novaPag:d=>timbDesenhar(d,T,d.getNumberOfPages(),d.getNumberOfPages())});w.cw=w.W-T.mg.left-T.mg.right}
   else{w=escritor(doc,26);w.t(E.nome,12,'bold');w.t(E.unid,10,'normal',{cor:[70,70,70]});w.esp(2);w.linha();w.esp(10)}
@@ -1460,16 +1531,23 @@ function pdfCI(i,anexos=null,previa=false){
   C.pars.forEach((p,k)=>{w.j(p,12);w.esp(k<C.pars.length-1?2:7)});
   w.t('Atenciosamente,',12);w.esp(18);
   const ys=assinarPDF(w,[[C.sig[0].toUpperCase()||'NOME: ______________________',C.sig[1],C.sig[2]]],{align:'left',size:11.5});
-  {const qs=24,mg=w.mg;qrPDF(doc,qrTexto(C.h,previa),mg+w.cw-qs,ys-1,qs);w.quebra(C.sh?24:12);let yt=w.y+1;doc.setTextColor(85,85,85);
-    if(C.sh){doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.text(pdfL('Assinatura eletrônica · hash SHA-256'),mg,yt);
+  {const qs=24,mg=w.mg;qrPDF(doc,lg&&!ass?C.h:qrTexto(C.h,previa),mg+w.cw-qs,ys-1,qs);
+    doc.setFont('helvetica','bold');doc.setFontSize(7.5);
+    const la=lg?doc.splitTextToSize(pdfL(ass?`Assinado eletronicamente por ${C.sig[0]}, com login na conta Google, em ${fdata(ass.em||new Date())} às ${hmin(ass.em||new Date())}.`
+      :`Aguardando a assinatura eletrônica de ${C.sig[0]}, com login na conta Google. Esta via não vale como CI assinada.`),w.cw-qs-6):[];
+    w.quebra(lg?10+la.length*3.4:C.sh?24:12);let yt=w.y+1;doc.setTextColor(85,85,85);
+    if(lg){if(!ass)doc.setTextColor(176,42,20);la.forEach((l,k)=>doc.text(l,mg,yt+k*3.4));doc.setTextColor(85,85,85);yt+=la.length*3.4+1.6}
+    else if(C.sh){doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.text(pdfL('Assinatura eletrônica · hash SHA-256'),mg,yt);
       doc.setFont('courier','normal');doc.setFontSize(8.2);doc.text(C.sh.slice(0,32),mg,yt+3.8);doc.text(C.sh.slice(32),mg,yt+7.3);yt+=12}
     doc.setFont('helvetica','bold');doc.setFontSize(7.5);doc.text(pdfL('Código de verificação da CI (SHA-256):'),mg,yt);
     doc.setFont('courier','normal');doc.setFontSize(8.2);yt+=3.8;doc.text(hexG(C.h),mg,yt);
-    doc.setFont('helvetica','normal');doc.setFontSize(7);for(const l of doc.splitTextToSize(pdfL(txtConfCI(previa)),w.cw)){yt+=3.4;doc.text(l,mg,yt)}
+    doc.setFont('helvetica','normal');doc.setFontSize(7);for(const l of doc.splitTextToSize(pdfL(lg&&!ass&&!previa?'O código passa a valer na conferência depois da assinatura.':txtConfCI(previa)),w.cw)){yt+=3.4;doc.text(l,mg,yt)}
     doc.setTextColor(17,17,17);w.y=yt+2}
   return doc;
 }
-async function baixarCI(i,anexos,reg=false){await need('jspdf');await need('qr');if(reg)ciRegistrar(i,anexos);await baixar(`CI_PASEP_${normTxt(MES[i-1])}_${state.ano}${reg?'':'_previa'}.pdf`,pdfCI(i,anexos,!reg).output('blob'),'application/pdf')}
+async function baixarCI(i,anexos,reg=false){await need('jspdf');await need('qr');const lg=ciLogin(),ok=lg&&ciSitu(i).st==='ok';
+  if(reg&&!lg)ciRegistrar(i,anexos);if(reg&&ok)emitirCI(i,ciSitu(i).C,true);
+  await baixar(`CI_PASEP_${normTxt(MES[i-1])}_${state.ano}${!reg?'_previa':lg&&!ok?'_aguardando_assinatura':''}.pdf`,pdfCI(i,anexos,!reg).output('blob'),'application/pdf')}
 /* timbrado: lido de um .docx (cabeçalho e rodapé da seção), guardado na conta ou neste navegador */
 const timb={d:null,ok:false},TKEY='pasep:timbrado';
 /* timbrado padrão: cabeçalho e rodapé do Timbrado.docx da SEPLAN (Superintendência de Finanças / Setor de Contabilidade) */
@@ -1601,7 +1679,7 @@ async function gerarProcesso(){
     await need('jspdf');await need('pdflib');await need('qr');
     const{PDFDocument,StandardFonts,rgb}=window.PDFLib;
     const mem=await relPDFDoc(relMes(i),{topo:24}),conf=pdfConferencia(i,ck,ok);
-    const ciA=PECAS.filter(p=>proc.ane[p.k]).map(p=>p.k);ciRegistrar(i,ciA);const ci=pdfCI(i,ciA);
+    const ciA=PECAS.filter(p=>proc.ane[p.k]).map(p=>p.k);if(!ciLogin())ciRegistrar(i,ciA);else if(ciSitu(i).st==='ok')emitirCI(i,ciSitu(i).C,true);const ci=pdfCI(i,ciA);
     const lista=[{nome:'Capa e índice',orig:'Plataforma PASEP',pags:2},{nome:`Comunicação interna nº ${ciNum(pr.ci)}`,orig:E.ciDe||'Contabilidade',pags:ci.getNumberOfPages(),doc:ci},{nome:'Memória de cálculo do PASEP',orig:'Plataforma PASEP',pags:mem.getNumberOfPages(),doc:mem},
       ...PECAS.filter(p=>proc.ane[p.k]).map(p=>({nome:pecaNome(p),orig:p.orig,pags:proc.ane[p.k].pags,ane:proc.ane[p.k],k:p.k})),
       {nome:'Lista de conferência',orig:'Plataforma PASEP',pags:conf.getNumberOfPages(),doc:conf,conf:1},...(ok?[{nome:'Despacho e termo de arquivamento',orig:'Plataforma PASEP',pags:1,termo:1}]:[])];
@@ -1634,7 +1712,8 @@ function renderPar(){
   <section class="sheet"><h2>Assinaturas dos relatórios</h2><p class="note">Saem na memória de cálculo, no demonstrativo anual e na memória do IPI, cada uma com assinatura eletrônica por hash SHA-256 calculada sobre o conteúdo do relatório e os dados de quem assina, e com o QR code do código de verificação. O contador também assina a lista de conferência e o despacho do processo.</p>
    <div class="grid3">${campo('apNome','Responsável pela apuração: nome')}${campo('apCrc','Responsável pela apuração: CRC','text','MS-000000/O-0')}${campo('local','Local')}${campo('ctNome','Contador responsável: nome')}${campo('ctCrc','Contador responsável: CRC','text','MS-000000/O-0')}</div></section>
   <section class="sheet"><h2>Comunicação interna (CI)</h2><p class="note">A CI abre o processo de arquivamento. O número de cada CI é informado na aba Processo.</p>
-   <div class="grid3">${campo('ciNome','Assinada por')}${campo('ciCargo','Cargo')}${campo('ciAto','Ato de designação')}${campo('ciDe','De (setor de origem)','text','em branco: linha para preencher')}${campo('ciPara','Para (destinatário)','text','em branco: linha para preencher')}${campo('ciVoc','Vocativo (opcional)','text','ex.: Senhor Superintendente,')}</div>
+   <div class="grid3">${campo('ciNome','Assinada por')}${campo('ciCargo','Cargo')}${campo('ciAto','Ato de designação')}${campo('ciEmail','E-mail Google de quem assina (login)','email','em branco: assinatura por hash')}${campo('ciDe','De (setor de origem)','text','em branco: linha para preencher')}${campo('ciPara','Para (destinatário)','text','em branco: linha para preencher')}${campo('ciVoc','Vocativo (opcional)','text','ex.: Senhor Superintendente,')}</div>
+   <p class="note" id="ciLoginNota">${ciNotaLogin()}</p>
    <p style="margin:18px 0 6px"><b>Timbrado</b> · ${timb.d?`${esc(timb.d.nome)}, carregado por você: ${esc(timbResumo(timb.d))}. ${store.modo==='nuvem'?'Fica na nuvem e vale para todos os computadores.':'Fica guardado neste navegador.'}`:TIMB_PAD?`padrão da plataforma: ${esc(TIMB_PAD.nome)} da Secretaria Municipal de Planejamento, Receita e Administração (Superintendência de Finanças, Setor de Contabilidade). A CI sai nele; para usar outro, carregue o .docx.`:'nenhum carregado: a CI sai com o cabeçalho simples da plataforma.'}</p>
    <div class="acts"><label class="btnf"><input type="file" id="timbIn" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">${timbUso()?'Trocar timbrado (.docx)':'Carregar timbrado (.docx)'}</label>${timb.d&&TIMB_PAD?'<button data-a="timbRm">Voltar ao timbrado padrão</button>':timb.d?'<button data-a="timbRm">Retirar timbrado</button>':''}<button data-a="ciTeste">Baixar CI de ${MES[ui.mes-1].toLowerCase()} para conferir</button></div></section>
   <section class="sheet"><h2>Mapa de contas da base de cálculo</h2><p class="note">“Ler do PDF” desligado impede que o leitor preencha a conta a partir do relatório de receita (útil para contas de RPPS, cujo código coincide com o total da receita no relatório da Prefeitura).</p>
@@ -1651,16 +1730,21 @@ function renderPar(){
   <section class="sheet"><h2>Dados</h2><p class="note">${store.modo==='nuvem'?`O backup (.json) é uma cópia do exercício ${state.ano} fora da nuvem: guarde um ao fechar cada mês.`:'Os dados ficam salvos neste navegador, neste computador. Baixe o backup com frequência, principalmente antes de limpar o navegador ou trocar de computador; para continuar em outra máquina, abra a plataforma lá e use “Restaurar backup”.'} ${ultBkp(state.ano)?`Último backup de ${state.ano} baixado neste navegador em ${fdata(new Date(ultBkp(state.ano)))}.`:`Nenhum backup de ${state.ano} baixado neste navegador ainda.`} A planilha PASEP (.xlsx) também pode ser importada em Importar PDF.</p>
    <div class="acts"><button class="pri" data-go="xlsx">Exportar planilha Excel</button><button data-go="json">Baixar backup (.json)</button><label class="drop" style="padding:0 16px;min-height:44px;display:inline-grid;border-width:1px;border-style:solid;color:var(--ink);font-weight:500"><span style="font-size:16px">Restaurar backup (.json)</span><input type="file" accept=".json,application/json" id="bkIn"></label><button class="danger" data-a="zerar">Apagar dados de ${state.ano}</button></div></section>`;
 }
+function ciNotaLogin(){const E=state.ent,as=assinantesCI();
+  if(store.modo!=='nuvem')return'Com a nuvem conectada, a CI pode exigir a assinatura da própria pessoa, com a conta Google dela: basta informar o e-mail acima. Neste navegador, a CI sai com a assinatura eletrônica por hash.';
+  if(!as.length)return String(E.ciEmail||'').trim()?'<span class="warn">O e-mail informado não é válido: a CI segue com a assinatura eletrônica por hash.</span>':'Em branco, a CI sai com a assinatura eletrônica por hash. Para que a própria pessoa assine, com a conta Google dela, informe o e-mail acima e publique as regras de acesso de novo (Parâmetros › Nuvem).';
+  return`A CI só sai assinada depois que <b>${esc(as[0].nome)}</b> entrar na plataforma com <b>${esc(as[0].email)}</b> e tocar em “Assinar”, na aba Processo; quem prepara o processo toca em “Pedir assinatura”. ${store.regrasAss==='antigas'?'<span class="warn">As regras publicadas no Firestore ainda não protegem essa assinatura: abra Nuvem › Regras de acesso, copie e publique as regras de novo.</span>':store.regrasAss==='ok'?'As regras publicadas já têm a assinatura com login; se trocar o nome ou o e-mail, publique-as de novo.':'Publique as regras de acesso de novo sempre que trocar o nome ou o e-mail.'}`}
 function secNuvem(){
   const nv=window.PasepNuvem;if(!nv)return'';
-  if(store.modo==='nuvem'){const i=nv.info();return`<section class="sheet" id="secNuvem"><h2>Nuvem</h2><p class="note">Conectado como <b>${esc(store.email)}</b> ao projeto Firebase <b>${esc(i.projeto||'')}</b>. Cada exercício fica em um documento do Cloud Firestore e aparece, atualizado, em todos os computadores em que alguém entrar com uma conta liberada nas regras de acesso. Sem internet, as alterações ficam neste aparelho e são enviadas quando a conexão voltar. Evite duas pessoas alterando o mesmo exercício ao mesmo tempo: vale a última gravação. Cada relatório e CI emitidos ficam registrados para a conferência pública pelo QR code; para a página pública conseguir ler esses registros, publique as regras de acesso de novo depois desta versão (elas incluem o bloco da conferência pública).${store.info&&store.info.em?` Última gravação de ${state.ano}: ${hhmm(store.info.em)}${store.info.por?' por '+esc(store.info.por):''}.`:''}</p>
+  if(store.modo==='nuvem'){const i=nv.info();return`<section class="sheet" id="secNuvem"><h2>Nuvem</h2><p class="note">Conectado como <b>${esc(store.email)}</b> ao projeto Firebase <b>${esc(i.projeto||'')}</b>. Cada exercício fica em um documento do Cloud Firestore e aparece, atualizado, em todos os computadores em que alguém entrar com uma conta liberada nas regras de acesso. Sem internet, as alterações ficam neste aparelho e são enviadas quando a conexão voltar. Evite duas pessoas alterando o mesmo exercício ao mesmo tempo: vale a última gravação. Cada relatório e CI emitidos ficam registrados para a conferência pública pelo QR code; para a página pública conseguir ler esses registros, e para a CI ser assinada com o login de quem assina, publique as regras de acesso de novo depois desta versão.${store.info&&store.info.em?` Última gravação de ${state.ano}: ${hhmm(store.info.em)}${store.info.por?' por '+esc(store.info.por):''}.`:''}</p>
    <div class="acts"><button data-nv="regras">Regras de acesso (e-mails liberados)</button><button data-nv="config">Configuração do Firebase</button><button data-nv="sair">Sair</button></div></section>`}
   return`<section class="sheet" id="secNuvem"><h2>Nuvem</h2><p class="note">A plataforma está usando só este navegador. Conectada ao Firebase, guarda cada exercício no Cloud Firestore, com login Google, e mostra os mesmos dados em qualquer computador. Ao conectar, os exercícios que ainda não existirem na nuvem são enviados a partir deste navegador.</p>
    <div class="acts"><button class="pri" data-nv="nuvem">Conectar à nuvem</button></div></section>`;
 }
 const par=$('#parBox');
 par.addEventListener('change',async e=>{const t=e.target;
-  if(t.dataset.ent){state.ent[t.dataset.ent]=t.type==='number'?+t.value:t.value;salvar();keepFocus(par,render);return}
+  if(t.dataset.ent){const k=t.dataset.ent;state.ent[k]=t.type==='number'?+t.value:k==='ciEmail'?emailDe(t.value):t.value;salvar();keepFocus(par,render);
+    if((k==='ciEmail'||k==='ciNome')&&store.modo==='nuvem'){store.nv?.assinantes?.(assinantesCI());if(assinantesCI().length)toast('Publique as regras de acesso de novo (Parâmetros › Nuvem › Regras de acesso) para valer a assinatura com login.')}return}
   if(t.dataset.ct){const c=state.contas.find(x=>x.id===t.dataset.ct);c[t.dataset.p]=t.type==='checkbox'?t.checked:t.value;salvar();return}
   if(t.dataset.cc){const c=state.conc[+t.dataset.cc],p=t.dataset.p;c[p]=p==='daf'?normTxt(t.value).replace(/[^A-Z0-9]/g,'').slice(0,6):t.value;if(p==='daf')t.value=c.daf;salvar();return}
   if(t.dataset.fo){const f=state.fontes[+t.dataset.fo],p=t.dataset.p;let v=t.value;
@@ -1671,7 +1755,7 @@ par.addEventListener('change',async e=>{const t=e.target;
   if(t.id==='bkIn'&&t.files[0]){try{const s=migrar(JSON.parse(await t.files[0].text()));if(!s.meses||!s.contas)throw 0;if(!await perguntar('Restaurar o backup?',`<p>Substitui todos os dados de ${state.ano} pelo backup ${esc(t.files[0].name)} (exercício ${esc(s.ano)}).</p>`,'Restaurar'))return;const u=marcoUndo();s.ano=state.ano;state=s;salvar();render();toast('Backup restaurado.',u)}catch{toast('Arquivo de backup inválido.')}}
 });
 par.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.nv){const nv=window.PasepNuvem,a=b.dataset.nv;if(a==='sair'){flush();nv.sair()}else if(a==='regras')nv.mostrarRegras();else if(a==='config')nv.trocarConfig();else if(a==='nuvem'){flush();nv.usarNuvem()}return}
+  if(b.dataset.nv){const nv=window.PasepNuvem,a=b.dataset.nv;if(a==='sair'){flush();nv.sair()}else if(a==='regras')nv.mostrarRegras({assinantes:assinantesCI()});else if(a==='config')nv.trocarConfig();else if(a==='nuvem'){flush();nv.usarNuvem()}return}
   if(b.dataset.addc){const bl=b.dataset.addc,n=Math.max(0,...state.contas.filter(x=>x.b===bl).map(x=>+x.id.split('-')[1]||0))+1,pos=state.contas.map(x=>x.b).lastIndexOf(bl);state.contas.splice(pos<0?state.contas.length:pos+1,0,{id:bl+'-'+n,b:bl,cod:'',tit:'Nova conta',uo:'',pdf:bl!=='B3'});salvar();renderPar()}
   if(b.dataset.delc){const id=b.dataset.delc,usada=Object.values(state.meses).some(m=>+m.v[id]);if(usada&&!await perguntar('Remover a conta?','<p>Há valores lançados nesta conta em algum mês; eles deixam de entrar no cálculo. Você poderá desfazer logo em seguida.</p>','Remover'))return;const u=marcoUndo();state.contas=state.contas.filter(x=>x.id!==id);for(const m of Object.values(state.meses))delete m.v[id];salvar();renderPar();toast('Conta removida.',u)}
   if(b.dataset.addcc){state.conc.push({daf:'',d:'Nova ligação',cod:'',modo:'cred'});salvar();renderPar()}

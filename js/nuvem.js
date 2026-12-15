@@ -9,8 +9,12 @@
  * Conferência pública por QR code: cada relatório ou CI emitido fica em pasep/{ente}/autenticidade/{código}, que
  * qualquer pessoa lê pelo código (página verificar.html), e quem emitiu fica em pasep/{ente}/emissoes/{código}, só para a equipe.
  *
+ * Assinatura da CI com login: quem assina entra com a própria conta Google e grava pasep/{ente}/assinaturas/{código}
+ * = { nome, cargo, ato, uid, em, ... }. As regras só deixam essa conta criar a assinatura, com o nome dela e a hora do
+ * servidor; ninguém altera nem apaga. A equipe acompanha as assinaturas do exercício; o público lê uma pelo código.
+ *
  * Expõe window.PasepNuvem, usado pelo index.html: iniciar(), ouvir(), gravar(), anos(), lerDoc(), gravarDoc(),
- * registrarEmissao(), lerAutenticidade(), info(), sair(),
+ * registrarEmissao(), lerAutenticidade(), assinar(), ouvirAssinaturas(), lerAssinatura(), regrasAssinatura(), assinantes(), info(), sair(),
  * mostrarRegras(), trocarConfig(), usarNuvem() e regras(). Antes de liberar a plataforma, mostra em #porta a
  * configuração, o login e as regras, se faltarem. Quem preferir pode usar a plataforma só no navegador.
  */
@@ -21,6 +25,7 @@
   const BASE_SDK = 'https://www.gstatic.com/firebasejs/' + VERSAO_SDK + '/';
   const CHAVE_CFG = 'pasep:firebase';
   const CHAVE_EMAILS = 'pasep:emails';
+  const CHAVE_ASSINANTES = 'pasep:assinantes';
   const CHAVE_MODO = 'pasep:modo';
   const CAMPOS = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId'];
   const CONF_SITE = window.PASEP_NUVEM || {};
@@ -59,18 +64,60 @@
     return cfg;
   }
 
-  /** Regras de segurança: só os e-mails liberados, com login Google verificado, leem e gravam as apurações;
-   *  qualquer pessoa lê um registro da conferência pública pelo código, sem poder listar os demais. */
-  function regras(emails) {
-    const lista = emails.map((e) => "'" + String(e).trim().toLowerCase().replace(/['"\\\s]/g, '') + "'").join(', ');
+  const limparEmail = (e) => String(e || '').trim().toLowerCase().replace(/['"\\\s]/g, '');
+  const emailValido = (e) => /^[^@\s'"\\]+@[^@\s'"\\]+\.[^@\s'"\\]+$/.test(e);
+  /** Literal de texto nas regras do Firestore; fora do ASCII vai como \uXXXX (o compilador das regras toma o apóstrofo tipográfico por aspas). */
+  const literal = (t) => "'" + String(t).replace(/[\\']/g, (c) => '\\' + c).replace(/[^\x20-\x7e]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')) + "'";
+  /** Quem assina com o próprio login: [{email, nome}] válidos, sem repetir o e-mail. */
+  function listaAssinantes(as) {
+    const vistos = new Set();
+    return (as || []).map((a) => ({ email: limparEmail(a && a.email), nome: String((a && a.nome) || '').trim() }))
+      .filter((a) => emailValido(a.email) && a.nome && !vistos.has(a.email) && vistos.add(a.email));
+  }
+
+  /** Regras de segurança:
+   *  - equipe: só os e-mails liberados, com login Google verificado, leem e gravam as apurações;
+   *  - assinatura com login: só a conta de quem assina cria a assinatura, com o próprio nome e a hora do servidor; ninguém altera nem apaga;
+   *  - conferência pública: qualquer pessoa lê um registro (e a assinatura) pelo código, sem poder listar os demais.
+   *  Quem assina entra automaticamente na equipe, para ler a apuração que assina. */
+  function regras(emails, assinantes) {
+    const ass = listaAssinantes(assinantes);
+    const equipe = [...new Set([...(emails || []).map(limparEmail), ...ass.map((a) => a.email)].filter(emailValido))];
+    const lista = (equipe.length ? equipe : ['seu-email@gmail.com']).map(literal).join(', ');
+    const quem = ass.length
+      ? '      return request.auth != null\n' +
+        '        && request.auth.token.email_verified == true\n' +
+        '        && (' + ass.map((a) => '\n          (request.auth.token.email.lower() == ' + literal(a.email) + ' && request.resource.data.nome == ' + literal(a.nome) + ')').join(' ||') + '\n        );\n'
+      : '      return false; // ninguém assina com login: defina o e-mail em Parâmetros › Comunicação interna (CI)\n';
     return "rules_version = '2';\n" +
       'service cloud.firestore {\n' +
       '  match /databases/{database}/documents {\n' +
-      '    // Plataforma PASEP: só estes e-mails (login Google verificado) leem e gravam as apurações.\n' +
-      '    match /pasep/{ente}/{documento=**} {\n' +
-      '      allow read, write: if request.auth != null\n' +
+      '    // Equipe da Plataforma PASEP: só estes e-mails (login Google verificado) leem e gravam as apurações.\n' +
+      '    function equipe() {\n' +
+      '      return request.auth != null\n' +
       '        && request.auth.token.email_verified == true\n' +
       '        && request.auth.token.email.lower() in [' + lista + '];\n' +
+      '    }\n' +
+      '    // Assinatura da CI com o próprio login: só esta conta assina, sempre com este nome.\n' +
+      '    function assinante() {\n' + quem +
+      '    }\n' +
+      '    match /pasep/{ente} {\n' +
+      '      allow read, write: if equipe();\n' +
+      '    }\n' +
+      '    // Apurações, timbrado e registros das emissões (as assinaturas têm regra própria, logo abaixo).\n' +
+      '    match /pasep/{ente}/{colecao}/{documento=**} {\n' +
+      "      allow read, write: if equipe() && colecao != 'assinaturas';\n" +
+      '    }\n' +
+      '    // Assinaturas com login: quem assina cria a sua, com a hora do servidor; ninguém altera nem apaga.\n' +
+      '    // A equipe consulta as do exercício; qualquer pessoa lê uma pelo código, na conferência pública.\n' +
+      '    match /pasep/{ente}/assinaturas/{codigo} {\n' +
+      "      allow get: if codigo.matches('^[0-9a-f]{64}$');\n" +
+      '      allow list: if equipe();\n' +
+      '      allow create: if assinante()\n' +
+      "        && codigo.matches('^[0-9a-f]{64}$')\n" +
+      "        && request.resource.data.keys().hasOnly(['v', 'tipo', 'ano', 'chave', 'titulo', 'nome', 'cargo', 'ato', 'dt', 'anexos', 'uid', 'em'])\n" +
+      '        && request.resource.data.uid == request.auth.uid\n' +
+      '        && request.resource.data.em == request.time;\n' +
       '    }\n' +
       '    // Conferência pública dos relatórios e das CIs pelo QR code: lê um registro pelo código, sem listar os demais.\n' +
       '    match /pasep/{ente}/autenticidade/{codigo} {\n' +
@@ -166,12 +213,14 @@
   function telaRegras(voltavel) {
     const meu = (usuario && usuario.email || '').toLowerCase();
     const salvos = ler(CHAVE_EMAILS, []);
-    const lista = [meu, ...salvos.filter((e) => e !== meu)].filter(Boolean);
+    const ass = listaAssinantes(ler(CHAVE_ASSINANTES, []));
+    const lista = [meu, ...salvos.filter((e) => e !== meu && !ass.some((a) => a.email === e))].filter(Boolean);
     porta(`<section class="sheet">
       <h1>Liberar o acesso no Firestore</h1>
       <p class="note">${voltavel ? 'Regras para colar no console do Firebase. Para incluir ou tirar alguém, altere a lista de e-mails e publique as regras de novo.' : `O Firebase ainda não liberou o e-mail <b>${esc(meu)}</b>. Publique as regras abaixo uma vez; depois é só entrar.`}</p>
       <label for="nv-emails">E-mails Google liberados (um por linha)</label>
       <textarea id="nv-emails" rows="4" spellcheck="false" autocomplete="off" placeholder="contador@gmail.com&#10;assistente@gmail.com">${esc(lista.join('\n'))}</textarea>
+      <p class="note">${ass.length ? `Assina a CI com o próprio login: ${ass.map((a) => `<b>${esc(a.nome)}</b> (${esc(a.email)})`).join(', ')}. Entra na equipe automaticamente; só essa conta consegue assinar, e sempre com esse nome. Se mudar o nome ou o e-mail em Parâmetros › Comunicação interna, publique as regras de novo.` : 'Ninguém assina a CI com o próprio login: a CI sai com a assinatura eletrônica por hash. Para exigir o login de quem assina, informe o e-mail Google dessa pessoa em Parâmetros › Comunicação interna (CI) e volte aqui.'}</p>
       <label for="nv-regras">Regras</label>
       <textarea id="nv-regras" rows="13" readonly spellcheck="false"></textarea>
       <ol>
@@ -185,7 +234,7 @@
     const atualizar = () => {
       const es = [...new Set($('#nv-emails').value.split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s'"]+@[^@\s'"]+\.[^@\s'"]+$/.test(x)))];
       gravarLocal(CHAVE_EMAILS, es);
-      $('#nv-regras').value = regras(es.length ? es : ['seu-email@gmail.com']);
+      $('#nv-regras').value = regras(es, ass);
     };
     $('#nv-emails').oninput = atualizar; atualizar();
     $('#nv-copiar').onclick = () => {
@@ -241,21 +290,66 @@
   /* Conferência pública: registro de cada emissão, pelo código de verificação (SHA-256 do conteúdo). */
   const refAut = (h) => fb.m.fs.doc(fb.fs, 'pasep', ENTE, 'autenticidade', String(h));
   /** Registra a emissão r = {h, tipo, titulo, ano, chave, conteudo, assinaturas}; a anterior do mesmo documento fica marcada como substituída. */
+  const dadosAut = (r, em) => ({ v: 1, tipo: r.tipo, titulo: r.titulo, ano: Number(r.ano), chave: r.chave, conteudo: r.conteudo, assinaturas: r.assinaturas || [], emitidoEm: em, substituidoPor: '' });
+  const dadosEmissao = (r, em) => ({ tipo: r.tipo, titulo: r.titulo, ano: Number(r.ano), chave: r.chave, emitidoEm: em, emitidoPor: (usuario && usuario.email) || '' });
   function registrarEmissao(r, anterior) {
     const fs = fb.m.fs, b = fs.writeBatch(fb.fs), em = fs.serverTimestamp();
-    b.set(refAut(r.h), { v: 1, tipo: r.tipo, titulo: r.titulo, ano: Number(r.ano), chave: r.chave, conteudo: r.conteudo, assinaturas: r.assinaturas || [], emitidoEm: em, substituidoPor: '' });
-    b.set(fs.doc(fb.fs, 'pasep', ENTE, 'emissoes', String(r.h)), { tipo: r.tipo, titulo: r.titulo, ano: Number(r.ano), chave: r.chave, emitidoEm: em, emitidoPor: (usuario && usuario.email) || '' });
+    b.set(refAut(r.h), dadosAut(r, em));
+    b.set(fs.doc(fb.fs, 'pasep', ENTE, 'emissoes', String(r.h)), dadosEmissao(r, em));
     const p = b.commit();
     if (anterior && anterior !== r.h) p.then(() => fs.updateDoc(refAut(anterior), { substituidoPor: r.h, substituidoEm: fs.serverTimestamp() })).catch(() => { /* a anterior pode não estar registrada */ });
     return p.catch((e) => { throw erroDb(e); });
   }
   /** Lê o registro de uma emissão: {existe, titulo, emitidoEm, substituidoPor, substituidoEm}. */
   async function lerAutenticidade(h) {
-    const dt = (x) => (x && typeof x.toDate === 'function' ? x.toDate() : null);
     try {
       const s = await fb.m.fs.getDoc(refAut(h)); if (!s.exists()) return { existe: false };
-      const d = s.data(); return { existe: true, titulo: d.titulo || '', emitidoEm: dt(d.emitidoEm), substituidoPor: d.substituidoPor || '', substituidoEm: dt(d.substituidoEm) };
+      const d = s.data(); return { existe: true, titulo: d.titulo || '', emitidoEm: dataDe(d.emitidoEm), substituidoPor: d.substituidoPor || '', substituidoEm: dataDe(d.substituidoEm) };
     } catch (e) { throw erroDb(e); }
+  }
+  /* Assinatura com login: pasep/{ente}/assinaturas/{código}, criada só pela conta de quem assina (regras do Firestore). */
+  const refAss = (h) => fb.m.fs.doc(fb.fs, 'pasep', ENTE, 'assinaturas', String(h));
+  const dataDe = (x) => (x && typeof x.toDate === 'function' ? x.toDate() : null);
+  function lerAss(id, d) {
+    return { h: id, tipo: d.tipo || '', ano: Number(d.ano) || 0, chave: d.chave || '', titulo: d.titulo || '', nome: d.nome || '', cargo: d.cargo || '', ato: d.ato || '',
+      dt: d.dt || '', anexos: Array.isArray(d.anexos) ? d.anexos : [], uid: d.uid || '', em: dataDe(d.em) };
+  }
+  /** Lê a assinatura de um documento: {existe, nome, cargo, ato, em, ...}. */
+  async function lerAssinatura(h) {
+    try { const s = await fb.m.fs.getDoc(refAss(h)); return s.exists() ? { existe: true, ...lerAss(s.id, s.data({ serverTimestamps: 'estimate' })) } : { existe: false }; }
+    catch (e) { throw erroDb(e); }
+  }
+  /** Assina, com a conta em uso, o documento r = {h, tipo, titulo, ano, chave, conteudo, assinaturas, nome, cargo, ato, dt, anexos}:
+   *  grava a assinatura e o registro da conferência pública numa só operação. Já assinado com o mesmo código: devolve a assinatura existente. */
+  async function assinar(r, anterior) {
+    const fs = fb.m.fs;
+    const ja = await lerAssinatura(r.h);
+    if (ja.existe) return { ...ja, ja: true };
+    try {
+      const b = fs.writeBatch(fb.fs), em = fs.serverTimestamp();
+      b.set(refAut(r.h), dadosAut(r, em));
+      b.set(fs.doc(fb.fs, 'pasep', ENTE, 'emissoes', String(r.h)), dadosEmissao(r, em));
+      b.set(refAss(r.h), { v: 1, tipo: r.tipo, ano: Number(r.ano), chave: r.chave, titulo: r.titulo, nome: r.nome, cargo: r.cargo || '', ato: r.ato || '',
+        dt: r.dt || '', anexos: r.anexos || [], uid: usuario.uid, em });
+      await b.commit();
+    } catch (e) { throw erroDb(e); }
+    if (anterior && anterior !== r.h) fs.updateDoc(refAut(anterior), { substituidoPor: r.h, substituidoEm: fs.serverTimestamp() }).catch(() => { /* a anterior pode não estar registrada */ });
+    return lerAssinatura(r.h);
+  }
+  /** Acompanha as assinaturas do exercício: cb([{h, chave, nome, dt, anexos, em, ...}]) a cada mudança. Devolve a função que para. */
+  function ouvirAssinaturas(ano, cb, erro) {
+    const fs = fb.m.fs;
+    const q = fs.query(fs.collection(fb.fs, 'pasep', ENTE, 'assinaturas'), fs.where('ano', '==', Number(ano)));
+    return fs.onSnapshot(q, (qs) => cb(qs.docs.map((d) => lerAss(d.id, d.data({ serverTimestamps: 'estimate' })))), (e) => { if (erro) erro(erroDb(e)); });
+  }
+  /** Confere, sem login, se as regras publicadas já protegem a assinatura com login: nelas, qualquer pessoa lê uma
+   *  assinatura pelo código; nas antigas, não. Devolve 'ok', 'antigas' ou 'indefinido' (sem conexão). */
+  async function regrasAssinatura() {
+    try {
+      const app = fb.m.app.getApps().find((a) => a.name === 'sonda') || fb.m.app.initializeApp(fb.cfg, 'sonda');
+      await fb.m.fs.getDocFromServer(fb.m.fs.doc(fb.m.fs.getFirestore(app), 'pasep', ENTE, 'assinaturas', '0'.repeat(64)));
+      return 'ok';
+    } catch (e) { return codigo(e) === 'permission_denied' ? 'antigas' : 'indefinido'; }
   }
   /** Exercícios já gravados na nuvem. */
   async function anos() {
@@ -308,10 +402,12 @@
 
   window.PasepNuvem = {
     iniciar: () => (promessa ||= preparar()),
-    ouvir, gravar, anos, lerDoc, gravarDoc, registrarEmissao, lerAutenticidade, regras, lerConfig, sair,
-    mostrarRegras: () => { if (usuario) telaRegras(true); },
+    ouvir, gravar, anos, lerDoc, gravarDoc, registrarEmissao, lerAutenticidade, assinar, ouvirAssinaturas, lerAssinatura, regrasAssinatura, regras, lerConfig, sair,
+    /** Guarda neste aparelho quem assina com login ([{email, nome}]), para as regras geradas na tela de acesso. */
+    assinantes: (as) => gravarLocal(CHAVE_ASSINANTES, listaAssinantes(as)),
+    mostrarRegras: (op) => { if (op && op.assinantes) gravarLocal(CHAVE_ASSINANTES, listaAssinantes(op.assinantes)); if (usuario) telaRegras(true); },
     trocarConfig: () => telaConfig(true),
     usarNuvem: () => { gravarLocal(CHAVE_MODO, null); location.reload(); },
-    info: () => ({ email: usuario ? usuario.email : null, projeto: fb ? fb.cfg.projectId : (config() || {}).projectId || null, origem: origemConfig(), ente: ENTE }),
+    info: () => ({ email: usuario ? usuario.email : null, uid: usuario ? usuario.uid : null, projeto: fb ? fb.cfg.projectId : (config() || {}).projectId || null, origem: origemConfig(), ente: ENTE }),
   };
 })();
