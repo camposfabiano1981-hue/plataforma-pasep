@@ -425,6 +425,7 @@ function ouvirAno(a){
     /* alteração feita em outro computador (ou a primeira resposta da nuvem depois do cache) */
     const antes=store.last;state=migrar(JSON.parse(snap.json));store.last=snap.json;keepFocus(document.body,render);stPadrao();
     if(antes&&!snap.doCache)toast(`Exercício ${a} atualizado${snap.salvoPor&&snap.salvoPor!==store.email?' por '+snap.salvoPor:' em outro computador'}.`);
+    if(!snap.doCache)avisarPendentes();
   },e=>{store.erro=e&&e.code==='permission_denied'?'Sem permissão para ler a nuvem':'Falha na conexão com a nuvem';if(!store.ready)inicial(null,true);stPadrao()});
 }
 /* assinaturas com login do exercício (CI), em tempo real: quando quem assina assinar, todos veem */
@@ -433,8 +434,9 @@ function ouvirAss(a){
   store.assUnsub=store.nv.ouvirAssinaturas(a,l=>{const k=x=>x.map(y=>y.id||y.h).sort().join(),mudou=k(store.ass)!==k(l)||!store.assPronto;store.ass=l;store.assPronto=true;
     if(!state||state.ano!==a||!store.ready)return;if(mudou)keepFocus(document.body,render);avisarPendentes()},()=>{store.assPronto=true})}
 /* ao entrar, quem assina é avisado das CIs que aguardam a assinatura dele */
-function avisarPendentes(){const sig=signatarios().some(souSig);if(store.assAviso||!store.assPronto||!store.ready||!(souAssinante()||sig))return;store.assAviso=true;
-  const n=souAssinante()?[...Array(12)].filter((_,k)=>ciPendente(k+1)).length:0,mm=sig?memPend().filter(x=>x.eu).length:0;
+/* o aviso sai uma vez por sessão, quando houver o que assinar: a cópia do navegador chega antes da nuvem, então refaz a conta a cada atualização */
+function avisarPendentes(){const sig=signatarios().some(souSig);if(store.assAviso||!store.assPronto||!store.ready||!(souAssinante()||sig))return;
+  const n=souAssinante()?[...Array(12)].filter((_,k)=>ciPendente(k+1)).length:0,mm=sig?new Set(memPend().filter(x=>x.eu).map(x=>x.i)).size:0;if(n||mm)store.assAviso=true;
   if(n&&!mm)toast(n>1?`Há ${n} CIs aguardando a sua assinatura (aba Processo).`:'Há uma CI aguardando a sua assinatura (aba Processo).');
   else if(mm)toast(`Aguardando a sua assinatura: ${listaE([n?(n>1?`${n} CIs`:'uma CI'):'',mm>1?`${mm} memórias de cálculo`:'uma memória de cálculo'].filter(Boolean))} (aba Processo).`)}
 function abrirAno(a){if(store.modo==='nuvem')ouvirAno(a);else{carregarLocal(a);aposCarregar()}}
@@ -543,7 +545,7 @@ function alertas(rel){
     const k=concMes(i);if(k){for(const r of k.rows)if(r.dif!=null&&Math.abs(r.dif)>TOL)out.push({n:'media',t:`${nm}: ${r.c.d} — a receita contabilizada (${brl(r.vr)}) difere do crédito no DAF (${brl(r.vd)}) em ${brl(r.dif)}. Confira se a receita foi registrada pelo valor bruto.`});
       if(k.fund&&k.fund.dif!=null&&Math.abs(k.fund.dif)>TOL)out.push({n:'media',t:`${nm}: a dedução do FUNDEB na receita (${brl(k.fund.vr)}) difere da soma das retenções (${brl(k.fund.esp)}) em ${brl(k.fund.dif)}.`})}
   }
-  if(!rel)for(const x of memPend())out.push({n:x.eu?'alta':'info',t:x.eu?`${MES[x.i-1]}: a memória de cálculo ${x.st.st==='mudou'?'mudou depois da sua assinatura e precisa ser assinada de novo':'aguarda a sua assinatura'} (aba Processo).`:`${MES[x.i-1]}: a memória de cálculo aguarda a assinatura de ${x.s.nome} com login.`});
+  if(!rel)for(const x of memPend().filter((x,j,l)=>!x.eu||l.findIndex(y=>y.eu&&y.i===x.i)===j))out.push({n:x.eu?'alta':'info',t:x.eu?`${MES[x.i-1]}: a memória de cálculo ${x.st.st==='mudou'?'mudou depois da sua assinatura e precisa ser assinada de novo':'aguarda a sua assinatura'} (aba Processo).`:`${MES[x.i-1]}: a memória de cálculo aguarda a assinatura de ${x.s.nome} com login.`});
   if(!rel&&ciLogin()){const E=state.ent,eu=souAssinante();for(let i=1;i<=12;i++){const pr=(state.meses[i]||{}).proc||{};if(!pr.ciPed&&!store.ass.some(a=>a.chave==='ci:'+i))continue;
     const s=ciSitu(i),ci=`a CI nº ${ciNum(pr.ci)}`,nm=MES[i-1];
     if(s.st==='mudou')out.push({n:'media',t:`${nm}: ${ci} mudou depois da assinatura de ${E.ciNome} (${dtHora(s.a.em)}) e precisa ser assinada de novo${eu?' (aba Processo)':''}.`});
@@ -1312,11 +1314,12 @@ function renderRel(){
   if(!window.qrcode)need('qr').then(()=>{if(ui.view==='relatorios'&&!rbox.querySelector('.paper svg.qr'))keepFocus(rbox,renderRel)}).catch(()=>{});
 }
 function relSigBar(md){const A=relAssin(md),ch='rel:'+md.arq,ls=A.sig.filter(sigLogin);if(!ls.length)return'';
-  return`<div class="sigbar">${ls.map(s=>{const st=sigSitu(s,ch),k=A.sig.indexOf(s),eu=souSig(s),q=`${esc(s.nome)} (${esc(s.papel.toLowerCase())})`;
+  const btn=ls.find(s=>souSig(s)&&sigSitu(s,ch).st!=='ok'),nMeus=ls.filter(s=>souSig(s)&&sigSitu(s,ch).st!=='ok').length;
+  return`<div class="sigbar">${ls.map(s=>{const st=sigSitu(s,ch),k=A.sig.indexOf(s),eu=souSig(s)&&s===btn,q=`${esc(s.nome)} (${esc(s.papel.toLowerCase())})`;
     const t=st.st==='ok'?`<span class="okc">${q}: assinado com login em ${esc(dtHora(st.a.em))}</span>`
       :st.st==='mudou'?`<span class="warn">${q}: o relatório mudou depois da assinatura de ${esc(dtHora(st.a.em))}; ${eu?'assine de novo':'precisa ser assinado de novo'}</span>`
-      :`<span class="warn">${q}: ${eu?'aguardando a sua assinatura':'aguardando a assinatura com login'}</span>`;
-    return`<p>${t}${eu&&st.st!=='ok'?(proc.assinando?'<button disabled><span class="spin"></span>Assinando…</button>':`<button class="pri" data-r="assinar" data-sg="${k}">${st.st==='mudou'?'Assinar de novo':'Assinar com o meu login'}</button>`):''}</p>`}).join('')}${store.regrasAss==='antigas'?'<p class="warn">As regras publicadas no Firestore ainda não têm a assinatura com login: publique-as de novo (Parâmetros › Nuvem › Regras de acesso).</p>':''}</div>`}
+      :`<span class="warn">${q}: ${souSig(s)?'aguardando a sua assinatura':'aguardando a assinatura com login'}</span>`;
+    return`<p>${t}${eu&&st.st!=='ok'?(proc.assinando?'<button disabled><span class="spin"></span>Assinando…</button>':`<button class="pri" data-r="assinar" data-sg="${k}">${st.st==='mudou'?'Assinar de novo':'Assinar com o meu login'}${nMeus>1?` (${nMeus} papéis)`:''}</button>`):''}</p>`}).join('')}${store.regrasAss==='antigas'?'<p class="warn">As regras publicadas no Firestore ainda não têm a assinatura com login: publique-as de novo (Parâmetros › Nuvem › Regras de acesso).</p>':''}</div>`}
 const rbox=$('#relBox');
 rbox.addEventListener('change',e=>{const t=e.target,k=t.dataset.rel;if(t.id==='qrIn'){const f=t.files[0];t.value='';if(f)lerQRArquivo(f);return}if(!k)return;if(k==='tipo')ui.rel.tipo=t.value;else{ui.rel.mes=+t.value;ui.mes=+t.value;gravarPref()}keepFocus(rbox,renderRel)});
 rbox.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.vc)rbox.querySelector('[data-r="ver"]').click()});
@@ -1564,12 +1567,17 @@ function memPend(){const l=[];if(!algumSigLogin())return l;
     const md=relMes(i),ch='rel:'+md.arq;if(!(pr.ci||pr.num||pr.ciPed||store.ass.some(a=>[ch,'ci:'+i,'proc:lista:'+i,'proc:termo:'+i].includes(a.chave))))continue;
     for(const s of relAssin(md).sig.filter(sigLogin)){const st=sigSitu(s,ch);if(st.st!=='ok')l.push({i,s,st,eu:souSig(s)})}}
   return l}
+/* assina o relatório com o login de quem está na plataforma: todos os papéis dela que ainda aguardam (a mesma pessoa pode ser
+   responsável pela apuração e contador responsável), num só clique */
 async function assinarRel(md,k){
-  const A=relAssin(md),s=A.sig[k];if(!souSig(s)||proc.assinando)return;
-  if(!await perguntar(`Assinar: ${md.tit}?`,`<p>Você vai assinar com o seu login (<b>${esc(store.email)}</b>), como ${esc(s.papel.toLowerCase())}, o relatório “${esc(md.tit)}”.</p><ul><li>${esc(md.sub)}</li><li>Signatário: <b>${esc(s.nome)}</b>${s.crc?', '+esc(crcTxt(s.crc)):''}</li></ul><p>A assinatura fica registrada com a hora do servidor e não pode ser desfeita; se os valores do relatório mudarem depois, será preciso assinar de novo.</p>`,'Assinar'))return;
+  const A=relAssin(md),ch='rel:'+md.arq,s0=A.sig[k];if(!souSig(s0)||proc.assinando)return;
+  const meus=A.sig.filter(s=>souSig(s)&&sigSitu(s,ch).st!=='ok');if(!meus.length)return toast('Este relatório já está assinado com o seu login.');
+  const papeis=listaE(meus.map(s=>s.papel.toLowerCase()));
+  if(!await perguntar(`Assinar: ${md.tit}?`,`<p>Você vai assinar com o seu login (<b>${esc(store.email)}</b>), como ${esc(papeis)}, o relatório “${esc(md.tit)}”.</p><ul><li>${esc(md.sub)}</li>${meus.map(s=>`<li>${esc(s.papel)}: <b>${esc(s.nome)}</b>${s.crc?', '+esc(crcTxt(s.crc)):''}</li>`).join('')}</ul><p>A assinatura fica registrada com a hora do servidor e não pode ser desfeita; se os valores do relatório mudarem depois, será preciso assinar de novo.</p>`,'Assinar'))return;
   proc.assinando=true;render();
-  try{const r=await assinarSig(relReg(md),'rel:'+md.arq,s);toast(r.ja?'Este relatório já estava assinado com o seu login.':`${md.tit}: assinado com o seu login.`)}
-  catch(e){toast(erroAss(e,s.nome,'Assinaturas dos relatórios'))}
+  try{const reg=relReg(md);let novas=0;for(const s of meus){const r=await assinarSig(reg,ch,s);if(!r.ja)novas++}
+    toast(novas?`${md.tit}: assinado com o seu login${meus.length>1?` (${papeis})`:''}.`:'Este relatório já estava assinado com o seu login.')}
+  catch(e){toast(erroAss(e,s0.nome,'Assinaturas dos relatórios'))}
   finally{proc.assinando=false;render()}}
 /* rodapé das peças do processo assinadas com login: situação de cada signatário, código do documento e QR code (altura fixa: a contagem de folhas não muda com a assinatura) */
 function rodapeLogin(w,h,itens){const{doc,mg}=w,qs=24,tw=w.cw-qs-6;doc.setFontSize(7.5);
