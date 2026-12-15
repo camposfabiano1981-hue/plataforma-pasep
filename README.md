@@ -3,8 +3,8 @@
 Apuração mensal da contribuição para o PASEP do Município de Corumbá/MS (Lei 9.715/1998).
 A plataforma lê os PDFs dos relatórios, faz a apuração e confere o DAF com a receita
 contabilizada. Também emite a memória de cálculo, o demonstrativo anual e a memória do
-IPI-Exportação, com assinatura por hash, e monta o processo de arquivamento do mês com a CI no
-timbrado.
+IPI-Exportação, com assinatura por hash ou, no site com a nuvem, com o login de cada signatário, e
+monta o processo de arquivamento do mês com a CI no timbrado.
 
 **Endereço:** https://camposfabiano1981-hue.github.io/plataforma-pasep/
 
@@ -119,16 +119,17 @@ As regras geradas fazem três coisas:
 - **Equipe**: só os e-mails da lista, com login verificado (conta Google ou link no e-mail),
   leem e gravam as apurações,
   o timbrado e os registros das emissões.
-- **Assinatura da CI com login**: só a conta de quem assina (o e-mail de **Parâmetros ›
-  Comunicação interna**) cria a assinatura, sempre com o nome de lá, o método de login do
-  token (conta Google ou link no e-mail) e a hora do servidor.
+- **Assinatura com login**: só as contas de quem assina criam assinaturas: a de quem assina a CI
+  (**Parâmetros › Comunicação interna**) e as do responsável pela apuração e do contador
+  responsável (**Parâmetros › Assinaturas dos relatórios**), cada uma sempre com o próprio nome,
+  o método de login do token (conta Google ou link no e-mail) e a hora do servidor.
   Ninguém altera nem apaga uma assinatura, nem a própria pessoa, nem a equipe. Quem assina
   entra na equipe automaticamente, para ler a apuração que assina.
 - **Conferência pública**: qualquer pessoa lê um registro, ou uma assinatura, pelo código exato,
   sem poder listar os demais.
 
-Republique as regras sempre que mudar a lista de e-mails ou o nome ou o e-mail de quem assina a
-CI. A plataforma confere, sem login, se as regras publicadas já protegem a assinatura com login e
+Republique as regras sempre que mudar a lista de e-mails ou o nome ou o e-mail de quem assina
+(CI, apuração ou contador). A plataforma confere, sem login, se as regras publicadas já protegem a assinatura com login e
 avisa em **Parâmetros › Comunicação interna** e na aba **Processo** quando não protegem.
 
 ### 4. Conferência pública por QR code
@@ -145,9 +146,11 @@ documento e as assinaturas. A página refaz o SHA-256 do conteúdo e de cada ass
 documento para comparar com o papel. Quando o mesmo documento é emitido de novo com outro
 conteúdo, o registro anterior fica marcado como substituído, com o link para o novo. A prévia da
 CI (**Parâmetros › Baixar CI para conferir**) não é registrada, nem a CI que ainda aguarda a
-assinatura com login. Na CI assinada com login, a página mostra quando e por quem ela foi
-assinada. Se o registro indicar assinatura com login e ela não existir, a página mostra
-"Assinatura não confirmada".
+assinatura com login. No documento assinado com login (CI, memória de cálculo, demonstrativo,
+memória do IPI, lista de conferência, despacho e termo), a página mostra quando e por quem ele foi
+assinado. Se o registro indicar assinatura com login e faltar alguma, a página mostra
+"Assinatura não confirmada". Digitado o código da assinatura de um signatário, a página abre o
+documento que ele assinou.
 
 ### 5. Dados
 **Importar PDF** › solte a planilha `PASEP_PMC_v3.xlsx` ou restaure um backup (.json) em
@@ -155,8 +158,10 @@ assinada. Se o registro indicar assinatura com login e ela não existir, a pági
 
 ### 6. Assinaturas e CI
 Em **Parâmetros**:
-- **Assinaturas dos relatórios**: nome e CRC do responsável pela apuração e do contador
-  responsável.
+- **Assinaturas dos relatórios**: nome, CRC e e-mail (login) do responsável pela apuração e do
+  contador responsável. Com o e-mail em branco, os relatórios e o processo saem com a assinatura
+  eletrônica por hash. Preenchido, no site com a nuvem, a própria pessoa assina com o login
+  dela (veja "Assinatura dos relatórios e do processo com login", abaixo).
 - **Comunicação interna (CI)**: quem assina, cargo e ato de designação (padrão: Gerente de
   Contabilidade); De, Para e vocativo são opcionais. A CI sai com o código de verificação e o QR
   code, que o **Conferir código** e a página pública reconhecem.
@@ -184,6 +189,31 @@ eletronicamente por …, com login na conta Google (ou com login por link enviad
 assinatura, a peça 2, a lista de conferência e o **Painel** avisam que é preciso assinar de novo.
 Pode ser outro valor, outro número, outro texto, outro signatário ou outros anexos. A versão em
 arquivo único e o modo **Usar só neste navegador** continuam com a assinatura por hash.
+
+#### Assinatura dos relatórios e do processo com login
+Com o e-mail do responsável pela apuração ou do contador responsável preenchido (e as regras
+publicadas de novo), cada um assina com o próprio login, como na CI:
+1. **Memória de cálculo, demonstrativo anual e memória do IPI**: na aba **Relatórios**, a faixa
+   acima do relatório mostra a situação de cada signatário; quem assina vê **Assinar com o meu
+   login**. A memória de cálculo também pode ser assinada na peça 3 da aba **Processo**. Quem
+   assina recebe o aviso ao entrar, e o **Painel** mostra as memórias com processo em andamento
+   que aguardam assinatura.
+2. **Lista de conferência** (contador) e **despacho e termo de arquivamento** (os dois): são
+   assinados quando a própria pessoa gera o processo. **Gerar processo** pergunta **Assinar e
+   gerar** ou **Gerar sem assinar**. A memória de cálculo, se ainda faltar a assinatura dela, é
+   assinada antes, e só então a lista é conferida. As peças são juntadas no navegador de quem
+   gera, então quem assina junta as peças antes de gerar.
+3. Cada assinatura fica em `pasep/{ente}/assinaturas/{código da assinatura}`, com o código do
+   documento, o papel e o CRC. O documento vai para a conferência pública.
+
+O relatório assinado traz, sob o nome de cada signatário, "Assinado eletronicamente por …, com
+login na conta Google (ou com login por link enviado ao e-mail), em … às …" e o código da
+assinatura. Enquanto faltar, sai "Aguardando a assinatura eletrônica de …". A lista e o termo
+trazem as mesmas linhas no rodapé, com o código do documento e o QR code. A data do "Conferido em",
+do despacho (contador) e do termo (a última assinatura) vem da assinatura. A altura do rodapé não
+muda com a assinatura, então a contagem de folhas do processo é a mesma assinado ou não. Se o
+relatório mudar depois da assinatura (outro valor, outro nome ou outro CRC), a faixa, a peça 3, a
+lista de conferência e o **Painel** avisam que é preciso assinar de novo.
 - **Timbrado**: a CI já sai no timbrado padrão (cabeçalho e rodapé do `Timbrado.docx` da
   SEPLAN · Superintendência de Finanças · Setor de Contabilidade, embutidos no `index.html`).
   Para usar outro, carregue o `.docx`: a plataforma usa o cabeçalho e o rodapé dele (imagens,
@@ -204,7 +234,8 @@ arquivo único e o modo **Usar só neste navegador** continuam com a assinatura 
 - **CI emitida.** O mês guarda a data e os anexos citados na última CI emitida, para o
   **Conferir código** refazer o hash, e o pedido de assinatura com login (quem pediu e quando).
 - **Assinaturas com login.** Ficam em `pasep/{ente}/assinaturas/{código}`: nome, cargo, ato,
-  data da CI, anexos citados, a identificação da conta (uid, sem o e-mail) e a hora do servidor.
+  data da CI, anexos citados (na CI) ou código do documento, papel e CRC (nos relatórios e no
+  processo), a identificação da conta (uid, sem o e-mail) e a hora do servidor.
   Só a conta de quem assina cria; ninguém altera nem apaga. A equipe acompanha as do exercício;
   qualquer pessoa lê uma pelo código.
 - **Conferência pública.** Cada documento emitido fica em `pasep/{ente}/autenticidade/{código}`:

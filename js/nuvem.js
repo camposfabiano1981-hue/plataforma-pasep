@@ -71,11 +71,19 @@
   const emailValido = (e) => /^[^@\s'"\\]+@[^@\s'"\\]+\.[^@\s'"\\]+$/.test(e);
   /** Literal de texto nas regras do Firestore; fora do ASCII vai como \uXXXX (o compilador das regras toma o apóstrofo tipográfico por aspas). */
   const literal = (t) => "'" + String(t).replace(/[\\']/g, (c) => '\\' + c).replace(/[^\x20-\x7e]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')) + "'";
-  /** Quem assina com o próprio login: [{email, nome}] válidos, sem repetir o e-mail. */
+  /** Quem assina com o próprio login: [{email, nome, papel}] válidos, sem repetir o par e-mail e nome
+   *  (a mesma pessoa pode assinar a CI e os relatórios; os papéis de um mesmo par vão juntos). */
+  // 'Signatário da CI' → 'signatário da CI' (só a inicial; preserva siglas)
+  const minusc = (t) => t.charAt(0).toLowerCase() + t.slice(1);
   function listaAssinantes(as) {
-    const vistos = new Set();
-    return (as || []).map((a) => ({ email: limparEmail(a && a.email), nome: String((a && a.nome) || '').trim() }))
-      .filter((a) => emailValido(a.email) && a.nome && !vistos.has(a.email) && vistos.add(a.email));
+    const l = [];
+    for (const a of as || []) {
+      const x = { email: limparEmail(a && a.email), nome: String((a && a.nome) || '').trim(), papel: String((a && a.papel) || '').trim() };
+      if (!emailValido(x.email) || !x.nome) continue;
+      const ja = l.find((y) => y.email === x.email && y.nome === x.nome);
+      if (!ja) l.push(x); else if (x.papel && !ja.papel.split(', ').includes(x.papel)) ja.papel = ja.papel ? ja.papel + ', ' + x.papel : x.papel;
+    }
+    return l;
   }
 
   /** Regras de segurança:
@@ -92,7 +100,7 @@
       ? '      return request.auth != null\n' +
         '        && request.auth.token.email_verified == true\n' +
         '        && (' + ass.map((a) => '\n          (request.auth.token.email.lower() == ' + literal(a.email) + ' && request.resource.data.nome == ' + literal(a.nome) + ')').join(' ||') + '\n        );\n'
-      : '      return false; // ninguém assina com login: defina o e-mail em Parâmetros › Comunicação interna (CI)\n';
+      : '      return false; // ninguém assina com login: defina os e-mails em Parâmetros (CI e assinaturas dos relatórios)\n';
     return "rules_version = '2';\n" +
       'service cloud.firestore {\n' +
       '  match /databases/{database}/documents {\n' +
@@ -102,7 +110,7 @@
       '        && request.auth.token.email_verified == true\n' +
       '        && request.auth.token.email.lower() in [' + lista + '];\n' +
       '    }\n' +
-      '    // Assinatura da CI com o próprio login: só esta conta assina, sempre com este nome.\n' +
+      '    // Assinatura com o próprio login (CI, relatórios e peças do processo): só estas contas assinam, cada uma com o seu nome.\n' +
       '    function assinante() {\n' + quem +
       '    }\n' +
       '    match /pasep/{ente} {\n' +
@@ -119,7 +127,7 @@
       '      allow list: if equipe();\n' +
       '      allow create: if assinante()\n' +
       "        && codigo.matches('^[0-9a-f]{64}$')\n" +
-      "        && request.resource.data.keys().hasOnly(['v', 'tipo', 'ano', 'chave', 'titulo', 'nome', 'cargo', 'ato', 'dt', 'anexos', 'uid', 'provedor', 'em'])\n" +
+      "        && request.resource.data.keys().hasOnly(['v', 'tipo', 'ano', 'chave', 'titulo', 'nome', 'cargo', 'ato', 'dt', 'anexos', 'h', 'papel', 'crc', 'uid', 'provedor', 'em'])\n" +
       '        && request.resource.data.uid == request.auth.uid\n' +
       '        && request.resource.data.provedor == request.auth.token.firebase.sign_in_provider\n' +
       '        && request.resource.data.em == request.time;\n' +
@@ -300,7 +308,7 @@
       <p class="note">${voltavel ? 'Regras para colar no console do Firebase. Para incluir ou tirar alguém, altere a lista de e-mails e publique as regras de novo.' : `O Firebase ainda não liberou o e-mail <b>${esc(meu)}</b>. Publique as regras abaixo uma vez; depois é só entrar.`}</p>
       <label for="nv-emails">E-mails liberados, um por linha (cada pessoa entra com a conta Google ou com o link no e-mail)</label>
       <textarea id="nv-emails" rows="4" spellcheck="false" autocomplete="off" placeholder="contador@gmail.com&#10;assistente@gmail.com">${esc(lista.join('\n'))}</textarea>
-      <p class="note">${ass.length ? `Assina a CI com o próprio login: ${ass.map((a) => `<b>${esc(a.nome)}</b> (${esc(a.email)})`).join(', ')}. Entra na equipe automaticamente; só essa conta consegue assinar, e sempre com esse nome. Se mudar o nome ou o e-mail em Parâmetros › Comunicação interna, publique as regras de novo.` : 'Ninguém assina a CI com o próprio login: a CI sai com a assinatura eletrônica por hash. Para exigir o login de quem assina, informe o e-mail Google dessa pessoa em Parâmetros › Comunicação interna (CI) e volte aqui.'}</p>
+      <p class="note">${ass.length ? `Assinam com o próprio login: ${ass.map((a) => `<b>${esc(a.nome)}</b> (${esc(a.email)}${a.papel ? ' · ' + esc(a.papel.split(', ').map(minusc).join(', ')) : ''})`).join('; ')}. Entram na equipe automaticamente; só essas contas conseguem assinar, cada uma com o seu nome. Se mudar um nome ou e-mail em Parâmetros, publique as regras de novo.` : 'Ninguém assina com o próprio login: a CI e os relatórios saem com a assinatura eletrônica por hash. Para exigir o login de quem assina, informe o e-mail dessa pessoa em Parâmetros (Comunicação interna ou Assinaturas dos relatórios) e volte aqui.'}</p>
       <label for="nv-regras">Regras</label>
       <textarea id="nv-regras" rows="13" readonly spellcheck="false"></textarea>
       <ol>
@@ -390,32 +398,37 @@
   /* Assinatura com login: pasep/{ente}/assinaturas/{código}, criada só pela conta de quem assina (regras do Firestore). */
   const refAss = (h) => fb.m.fs.doc(fb.fs, 'pasep', ENTE, 'assinaturas', String(h));
   const dataDe = (x) => (x && typeof x.toDate === 'function' ? x.toDate() : null);
+  /* id: código do registro (na CI, o próprio código do documento; nos relatórios e no processo, o código da assinatura de cada signatário);
+     h: código do documento assinado */
   function lerAss(id, d) {
-    return { h: id, tipo: d.tipo || '', ano: Number(d.ano) || 0, chave: d.chave || '', titulo: d.titulo || '', nome: d.nome || '', cargo: d.cargo || '', ato: d.ato || '',
-      dt: d.dt || '', anexos: Array.isArray(d.anexos) ? d.anexos : [], uid: d.uid || '', provedor: d.provedor || '', em: dataDe(d.em) };
+    return { id, h: d.h || id, tipo: d.tipo || '', ano: Number(d.ano) || 0, chave: d.chave || '', titulo: d.titulo || '', nome: d.nome || '', cargo: d.cargo || '', ato: d.ato || '',
+      papel: d.papel || '', crc: d.crc || '', dt: d.dt || '', anexos: Array.isArray(d.anexos) ? d.anexos : [], uid: d.uid || '', provedor: d.provedor || '', em: dataDe(d.em) };
   }
-  /** Lê a assinatura de um documento: {existe, nome, cargo, ato, em, ...}. */
+  /** Lê uma assinatura pelo código do registro: {existe, nome, cargo, ato, papel, em, ...}. */
   async function lerAssinatura(h) {
     try { const s = await fb.m.fs.getDoc(refAss(h)); return s.exists() ? { existe: true, ...lerAss(s.id, s.data({ serverTimestamps: 'estimate' })) } : { existe: false }; }
     catch (e) { throw erroDb(e); }
   }
-  /** Assina, com a conta em uso, o documento r = {h, tipo, titulo, ano, chave, conteudo, assinaturas, nome, cargo, ato, dt, anexos}:
-   *  grava a assinatura e o registro da conferência pública numa só operação. Já assinado com o mesmo código: devolve a assinatura existente. */
+  /** Assina, com a conta em uso, o documento r = {h, id, tipo, titulo, ano, chave, conteudo, assinaturas, nome, cargo, ato, papel, crc, dt, anexos}:
+   *  grava a assinatura e o registro da conferência pública numa só operação. Na CI o registro da assinatura tem o código do documento (h);
+   *  nos relatórios e no processo, que podem ter mais de um signatário, tem o código da assinatura de cada um (id) e guarda o do documento.
+   *  Já assinado com o mesmo código: devolve a assinatura existente. */
   async function assinar(r, anterior) {
-    const fs = fb.m.fs;
-    const ja = await lerAssinatura(r.h);
+    const fs = fb.m.fs, id = String(r.id || r.h);
+    const ja = await lerAssinatura(id);
     if (ja.existe) return { ...ja, ja: true };
     try {
       const tk = await usuario.getIdTokenResult();
       const b = fs.writeBatch(fb.fs), em = fs.serverTimestamp();
       b.set(refAut(r.h), dadosAut(r, em));
       b.set(fs.doc(fb.fs, 'pasep', ENTE, 'emissoes', String(r.h)), dadosEmissao(r, em));
-      b.set(refAss(r.h), { v: 1, tipo: r.tipo, ano: Number(r.ano), chave: r.chave, titulo: r.titulo, nome: r.nome, cargo: r.cargo || '', ato: r.ato || '',
-        dt: r.dt || '', anexos: r.anexos || [], uid: usuario.uid, provedor: tk.signInProvider || '', em });
+      b.set(refAss(id), { v: 1, tipo: r.tipo, ano: Number(r.ano), chave: r.chave, titulo: r.titulo, nome: r.nome, cargo: r.cargo || '', ato: r.ato || '',
+        dt: r.dt || '', anexos: r.anexos || [], ...(id !== String(r.h) ? { h: String(r.h), papel: r.papel || '', crc: r.crc || '' } : {}),
+        uid: usuario.uid, provedor: tk.signInProvider || '', em });
       await b.commit();
     } catch (e) { throw erroDb(e); }
     if (anterior && anterior !== r.h) fs.updateDoc(refAut(anterior), { substituidoPor: r.h, substituidoEm: fs.serverTimestamp() }).catch(() => { /* a anterior pode não estar registrada */ });
-    return lerAssinatura(r.h);
+    return lerAssinatura(id);
   }
   /** Acompanha as assinaturas do exercício: cb([{h, chave, nome, dt, anexos, em, ...}]) a cada mudança. Devolve a função que para. */
   function ouvirAssinaturas(ano, cb, erro) {
