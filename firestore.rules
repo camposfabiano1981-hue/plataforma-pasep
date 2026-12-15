@@ -1,21 +1,23 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Modelo. Troque os e-mails e o nome antes de publicar: a própria plataforma gera este texto, já preenchido,
-    // em Parâmetros › Nuvem › Regras de acesso (o e-mail e o nome de quem assina vêm de Parâmetros › Comunicação interna).
+    // Modelo. Troque os e-mails e os nomes antes de publicar: a própria plataforma gera este texto, já preenchido,
+    // em Parâmetros › Nuvem › Regras de acesso (e-mails e nomes de quem assina vêm de Parâmetros › Comunicação interna e Assinaturas dos relatórios).
     // Sem assinatura com login, a função assinante() fica só com: return false;
     // Equipe da Plataforma PASEP: só estes e-mails (login verificado: conta Google ou link no e-mail) leem e gravam as apurações.
     function equipe() {
       return request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email.lower() in ['seu-email@gmail.com', 'email-de-quem-assina@exemplo.gov.br'];
+        && request.auth.token.email.lower() in ['seu-email@gmail.com', 'email-de-quem-assina@exemplo.gov.br', 'email-do-contador@exemplo.gov.br', 'email-da-apuracao@exemplo.gov.br'];
     }
-    // Assinatura da CI com o próprio login: só esta conta assina, sempre com este nome.
+    // Assinatura com o próprio login (CI, relatórios e peças do processo): só estas contas assinam, cada uma com o seu nome.
     function assinante() {
       return request.auth != null
         && request.auth.token.email_verified == true
         && (
-          (request.auth.token.email.lower() == 'email-de-quem-assina@exemplo.gov.br' && request.resource.data.nome == 'Nome de quem assina a CI')
+          (request.auth.token.email.lower() == 'email-de-quem-assina@exemplo.gov.br' && request.resource.data.nome == 'Nome de quem assina a CI') ||
+          (request.auth.token.email.lower() == 'email-do-contador@exemplo.gov.br' && request.resource.data.nome == 'Nome do contador respons\u00e1vel') ||
+          (request.auth.token.email.lower() == 'email-da-apuracao@exemplo.gov.br' && request.resource.data.nome == 'Nome do respons\u00e1vel pela apura\u00e7\u00e3o')
         );
     }
     match /pasep/{ente} {
@@ -32,7 +34,7 @@ service cloud.firestore {
       allow list: if equipe();
       allow create: if assinante()
         && codigo.matches('^[0-9a-f]{64}$')
-        && request.resource.data.keys().hasOnly(['v', 'tipo', 'ano', 'chave', 'titulo', 'nome', 'cargo', 'ato', 'dt', 'anexos', 'uid', 'provedor', 'em'])
+        && request.resource.data.keys().hasOnly(['v', 'tipo', 'ano', 'chave', 'titulo', 'nome', 'cargo', 'ato', 'dt', 'anexos', 'h', 'papel', 'crc', 'uid', 'provedor', 'em'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.provedor == request.auth.token.firebase.sign_in_provider
         && request.resource.data.em == request.time;
