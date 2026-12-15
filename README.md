@@ -26,7 +26,10 @@ timbrado.
    - *Demonstrativo de Distribuição da Arrecadação* (DAF/BB): preenche as retenções de
      PASEP por fundo e parcela. O DAF credita o IPI-Exportação líquido; a plataforma
      reconstitui o bruto (crédito ÷ 0,792).
-   - *Repasse de IPI-Exportação* (Transparência MS): preenche a memória do IPI.
+   - *Repasse de IPI-Exportação* (Transparência MS): preenche a memória do IPI. Aceita a tela
+     do IPI-Exportação com os meses do exercício ou a tela **Repasses aos municípios** de um só
+     mês (vale a linha REPASSE DE IPI EXPORTAÇÃO; o mês vem do "Período de Repasse"). Se o
+     relatório for de outro município ou de outro exercício, as linhas vêm desmarcadas.
 
    Confira cada quadro e clique em **Lançar todos**. A planilha `PASEP_PMC_v3.xlsx` também
    pode ser importada aqui (carrega o exercício inteiro).

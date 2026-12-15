@@ -665,13 +665,15 @@ function rxFontes(){return state.fontes.map(f=>{const kws=String(f.kw||'').split
 function acharFonte(t,rx){let best=null;for(const f of rx)for(const k of f.kws)if(k.re.test(t)&&(!best||k.k.length>best.len))best={s:f.s,len:k.k.length};return best?.s||null}
 const RXC=/^\s*(\d{1,4}(?:[.\-]\d{1,3}){3,}|\d{9,20})(?=\s|$)/;
 const RXMES=/^\s*(JANEIRO|FEVEREIRO|MARCO|ABRIL|MAIO|JUNHO|JULHO|AGOSTO|SETEMBRO|OUTUBRO|NOVEMBRO|DEZEMBRO)\b/;
+const RXIPIRES=/REPASSE\s+DE\s+IPI\W*EXPORTA/;
 function detectarTipo(lines){
   const T=normTxt(lines.map(l=>l.text).join('\n'));
   const pasep=lines.filter(l=>/PASEP/.test(normTxt(l.text))&&moneys(l).length).length;
   const cods=lines.filter(l=>RXC.test(l.text)&&moneys(l).length).length;
   const meses=lines.filter(l=>RXMES.test(normTxt(l.text))&&moneys(l).length).length;
   if(pasep&&(/DISTRIBUI|ARRECADA|BENEFICI|FPM|DAF/.test(T))&&pasep>=cods/4)return'DAF';
-  if(meses>=2&&/IPI/.test(T)&&/EXPORTA/.test(T)&&cods<2)return'IPI';
+  const ipiRes=lines.some(l=>RXIPIRES.test(normTxt(l.text))&&moneys(l).length);
+  if((meses>=2||ipiRes)&&/IPI/.test(T)&&/EXPORTA/.test(T)&&cods<2)return'IPI';
   if(cods>=2&&/RECEITA/.test(T))return'RECEITA';
   if(pasep)return'DAF';return'?';
 }
@@ -723,10 +725,15 @@ function parseIPI(lines){
     if(m){const i=MESN.indexOf(m[1])+1,d=(t.match(/DIA\s*(\d{1,2})/)||[])[1],v=mon[mon.length-1].abs,r=rows.find(x=>x.mes===i);
       if(r){r.valor=r2(r.valor+v);r.linha+=' | '+L.text.trim()}else rows.push({mes:i,dia:d?+d:null,valor:r2(v),ok:true,linha:L.text.trim(),p:L.p})}
     else if(/^\s*TOTAL\b/.test(t))tot=mon[mon.length-1].abs}
+  let resumo=false;
+  if(!rows.length){/* tela "Repasses aos municípios" de um só mês: vale a linha do IPI-Exportação; o TOTAL soma todos os repasses */
+    const L=lines.find(l=>RXIPIRES.test(normTxt(l.text))&&moneys(l).length),pm=T.match(new RegExp('PERIODO\\s+DE\\s+REPASSE\\s*:?\\s*('+MESN.join('|')+')\\b'));
+    if(L&&pm){const mon=moneys(L);rows.push({mes:MESN.indexOf(pm[1])+1,dia:null,valor:r2(mon[mon.length-1].abs),ok:true,linha:L.text.trim(),p:L.p});resumo=true;tot=null}}
   const a=T.match(/EXERCICIO\s*:?\s*(\d{4})/),anoDoc=a?+a[1]:null;
-  if(anoDoc&&anoDoc!==state.ano)rows.forEach(r=>r.ok=false);
+  const mu=T.match(/\bMUNICIPIO\b\s*:?\s*([A-Z][A-Z .'-]{2,40})/),municipio=mu?mu[1].replace(/\s+ANO\s+DE\b.*$/,'').trim():'',outroMun=!!municipio&&!normTxt(state.ent.nome).includes(municipio);
+  if((anoDoc&&anoDoc!==state.ano)||outroMun)rows.forEach(r=>r.ok=false);
   rows.sort((x,y)=>x.mes-y.mes);
-  return{rows,tot,anoDoc};
+  return{rows,tot,anoDoc,resumo,municipio,outroMun};
 }
 function detectarMes(lines){
   const T=normTxt(lines.slice(0,120).map(l=>l.text).join(' '));let m;
@@ -826,8 +833,8 @@ function renderJobs(){
       <footer><button class="pri" data-act="aplicarR">Lançar em ${MES[j.mes-1]?.toLowerCase()}/${state.ano}</button></footer>${pdfv}${txt}</article>`}
     if(j.tipo==='IPI'){
       const soma=r2(j.rows.reduce((a,r)=>a+r.valor,0)),conf=j.tot!=null?Math.abs(soma-j.tot)<0.015:null;
-      return`<article class="job" data-j="${j.id}">${head(`Repasse de IPI-Exportação · ${j.rows.length} ${j.rows.length>1?'meses':'mês'}${j.anoDoc?' · exercício '+j.anoDoc:''}`)}
-      <div class="jb">${j.anoDoc&&j.anoDoc!==state.ano?`<p class="warn">O relatório é do exercício ${j.anoDoc}; o exercício aberto é ${state.ano}. As linhas vieram desmarcadas.</p>`:''}
+      return`<article class="job" data-j="${j.id}">${head(`Repasse de IPI-Exportação · ${j.rows.length} ${j.rows.length>1?'meses':'mês'}${j.resumo?' · resumo dos repasses do mês':''}${j.anoDoc?' · exercício '+j.anoDoc:''}`)}
+      <div class="jb">${j.anoDoc&&j.anoDoc!==state.ano?`<p class="warn">O relatório é do exercício ${j.anoDoc}; o exercício aberto é ${state.ano}. As linhas vieram desmarcadas.</p>`:''}${j.outroMun?`<p class="warn">O relatório é do município ${esc(j.municipio)}, não de ${esc(state.ent.nome)}. As linhas vieram desmarcadas.</p>`:''}${j.resumo?`<p class="note">Tela “Repasses aos municípios” de ${MES[j.rows[0].mes-1].toLowerCase()}: vale só a linha do IPI-Exportação (os demais repasses e o TOTAL não entram aqui).</p>`:''}
       <div class="scroll"><table class="rev"><thead><tr><th>Usar</th><th>Mês</th><th class=r>Valor bruto no PDF</th><th class=r>Hoje na memória</th><th class=r>PASEP calculado</th><th class=r>Retido no DAF</th></tr></thead><tbody>${j.rows.map((r,k)=>{const at=+state.ipi[r.mes]||0,p=ipiCalc(r.valor),ret=calc(r.mes).porF.IPI||0;return`<tr class="${r.ok?'':'off'}"><td><input type="checkbox" data-act="ok" data-r="${k}"${r.ok?' checked':''} aria-label="Usar ${MES[r.mes-1]}"></td><td><b>${MES[r.mes-1]}</b>${r.dia?`<br><small>crédito no dia ${r.dia}</small>`:''}</td><td style="width:170px"><input class="in" inputmode="decimal" data-act="val" data-r="${k}" value="${num(r.valor)}" aria-label="Valor bruto ${MES[r.mes-1]}"></td><td class="r">${at?num(at):'<span class="warn">vazio</span>'}${at&&Math.abs(at-r.valor)>0.005?'<br><span class="warn">será alterado</span>':''}</td><td class="r">${num(p)}</td><td class="r${ret&&Math.abs(ret-p)>0.05?' warn':''}">${ret?num(ret):'—'}${ret&&Math.abs(ret-p)>0.05?`<br><small>dif. ${num(ret-p)}</small>`:''}</td></tr>`}).join('')}</tbody></table></div>
       ${conf===null?'':`<p class="${conf?'okc':'warn'}">${conf?`Soma dos meses confere com o TOTAL do relatório: ${brl(j.tot)} ✓`:`Soma dos meses (${brl(soma)}) difere do TOTAL do relatório (${brl(j.tot)}).`}</p>`}
       <label class="chk"><input type="checkbox" data-act="ipiDaf"${j.ipiDaf?' checked':''}>Lançar também o PASEP calculado (${String(100-state.ent.fundeb)}% × ${String(state.ent.aliq).replace('.',',')}% do bruto) na fonte IPI do DAF dos meses marcados, substituindo o que estiver lá</label></div>
@@ -1333,11 +1340,12 @@ function procChecks(i){
     else add(`Retenções do DAF (E), ${its.length} ${its.length>1?'linhas':'linha'}`,q(sm,c.E)?num(sm):`DAF ${num(sm)} × apuração ${num(c.E)}`,q(sm,c.E)?'ok':'erro')}
   const ipiReq=+state.ipi[i]>0||(c.porF.IPI||0)>0,fs=[];
   if(+state.ipi[i])fs.push(['memória',+state.ipi[i]]);if(r?.rec?.ipiRec)fs.push(['Comparativo',r.rec.ipiRec]);
-  const ir=A.ipi?.rep?.rows.find(x=>x.mes===i);if(ir)fs.push(['Transparência',ir.valor]);
+  const rp=A.ipi?.rep,rpErr=rp&&(rp.outroMun?`o relatório é do município ${rp.municipio}`:rp.anoDoc&&rp.anoDoc!==state.ano?`o relatório é do exercício ${rp.anoDoc}`:''),ir=rpErr?null:rp?.rows.find(x=>x.mes===i);if(ir)fs.push(['Transparência',ir.valor]);
   const di=d?.daf?r2(d.daf.ipi.filter(x=>x.mes===i).reduce((a,x)=>a+x.v,0)):0;if(di)fs.push(['DAF',di]);
   if(ipiReq&&!A.ipi)add('Repasse de IPI-Exportação juntado','não juntado','pend');
   else if(A.ipi&&!A.ipi.rep)add('Repasse de IPI-Exportação',`${A.ipi.nome}: formato não reconhecido, confira manualmente`,'aviso');
-  else if(A.ipi&&!ir)add('Repasse de IPI-Exportação',`o relatório não traz ${nm}`,ipiReq?'erro':'aviso');
+  else if(A.ipi&&rpErr)add('Repasse de IPI-Exportação',rpErr,'erro');
+  else if(A.ipi&&!ir)add('Repasse de IPI-Exportação',rp.resumo?`o resumo é de ${MES[rp.rows[0].mes-1].toLowerCase()}, não de ${nm}`:`o relatório não traz ${nm}`,ipiReq?'erro':'aviso');
   if(fs.length>1){const ok=fs.every(f=>q(f[1],fs[0][1]));add(`IPI-Exportação igual nas fontes (${fs.map(f=>f[0]).join(', ')})`,ok?num(fs[0][1]):fs.map(f=>`${f[0]} ${num(f[1])}`).join(' × '),ok?'ok':'erro')}
   if(c.R>0){const df=A.darf;
     if(!df)add(`DARF ${E.darf} juntado`,'não juntado','pend');
@@ -1357,7 +1365,7 @@ function renderProc(){
   const desc=(p,a)=>{if(a.img)return'imagem · conferência visual';if(a.tipo==='?')return`${a.pags} pág. · formato não reconhecido: conferência manual`;const pg=`${a.pags} ${a.pags>1?'páginas':'página'}`;
     if(p.k==='rec')return`${pg} · ${a.mesDoc?.mes?MES[a.mesDoc.mes-1].toLowerCase()+'/'+(a.mesDoc.ano||'?'):'mês não identificado'} · ${a.rec.res.filter(x=>x.valor!=null).length} contas lidas`;
     if(p.k==='daf'){const n=a.daf.itens.filter(x=>x.ok&&x.mes===i).length;return`${pg} · ${n} ${n===1?'retenção':'retenções'} de ${nm}`}
-    if(p.k==='ipi')return`${pg} · ${a.rep.rows.length} meses no relatório`;
+    if(p.k==='ipi')return a.rep.resumo?`${pg} · resumo dos repasses de ${MES[a.rep.rows[0].mes-1].toLowerCase()}${a.rep.anoDoc?'/'+a.rep.anoDoc:''} · IPI-Exportação ${num(a.rep.rows[0].valor)}`:`${pg} · ${a.rep.rows.length} ${a.rep.rows.length>1?'meses':'mês'} no relatório`;
     if(p.k==='darf')return`${pg}${a.cod?' · código '+E.darf:''}`;return pg};
   const gen=(n,t,o,st)=>`<li><b class="n">${n}</b><div><span class="nm">${t}</span><small>${o}</small>${st?`<small class="${st[1]}">${st[0]}</small>`:''}</div><div class="ac"><span class="sx auto">gerada</span></div></li>`;
   const slot=(p,n)=>{const a=A[p.k],acc=p.img?'.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png':'.pdf,application/pdf',opc=(p.k==='ipi'&&!ipiReq)||(p.k==='darf'&&c.R<=0);
