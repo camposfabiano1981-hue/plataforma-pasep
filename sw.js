@@ -6,7 +6,7 @@
  * - Login e banco do Firebase passam direto: as alterações feitas sem internet ficam no cache do próprio Firestore.
  * Ao publicar uma versão nova, mude VERSAO: o navegador instala este arquivo de novo e limpa o cache antigo.
  */
-const VERSAO = '2026.12.11.2';
+const VERSAO = '2026.12.15.1';
 const CACHE = 'pasep-' + VERSAO;
 const ARQUIVOS = [
   './', './index.html', './manifest.webmanifest', './js/nuvem-config.js', './js/nuvem.js',
@@ -14,7 +14,7 @@ const ARQUIVOS = [
   './vendor/schibsted-grotesk-latin-400-normal.woff2', './vendor/schibsted-grotesk-latin-500-normal.woff2',
   './vendor/schibsted-grotesk-latin-700-normal.woff2', './vendor/schibsted-grotesk-latin-800-normal.woff2',
   './vendor/pdf.min.js', './vendor/pdf.worker.min.js', './vendor/exceljs.min.js',
-  './vendor/jspdf.umd.min.js', './vendor/jspdf.plugin.autotable.min.js',
+  './vendor/jspdf.umd.min.js', './vendor/jspdf.plugin.autotable.min.js', './vendor/pdf-lib.min.js',
 ];
 const SDK = 'https://www.gstatic.com/firebasejs/12.19.0/';
 
