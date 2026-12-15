@@ -6,7 +6,11 @@
  *   pasep/{ente}/exercicios/{ano} = { ano, json, salvoEm, salvoPor }
  * Quem pode ler e gravar é definido pelas regras do Firestore (lista de e-mails), geradas na tela de regras.
  *
- * Expõe window.PasepNuvem, usado pelo index.html: iniciar(), ouvir(), gravar(), anos(), lerDoc(), gravarDoc(), info(), sair(),
+ * Conferência pública por QR code: cada relatório ou CI emitido fica em pasep/{ente}/autenticidade/{código}, que
+ * qualquer pessoa lê pelo código (página verificar.html), e quem emitiu fica em pasep/{ente}/emissoes/{código}, só para a equipe.
+ *
+ * Expõe window.PasepNuvem, usado pelo index.html: iniciar(), ouvir(), gravar(), anos(), lerDoc(), gravarDoc(),
+ * registrarEmissao(), lerAutenticidade(), info(), sair(),
  * mostrarRegras(), trocarConfig(), usarNuvem() e regras(). Antes de liberar a plataforma, mostra em #porta a
  * configuração, o login e as regras, se faltarem. Quem preferir pode usar a plataforma só no navegador.
  */
@@ -55,7 +59,8 @@
     return cfg;
   }
 
-  /** Regras de segurança: só os e-mails liberados, com login Google verificado, leem e gravam as apurações. */
+  /** Regras de segurança: só os e-mails liberados, com login Google verificado, leem e gravam as apurações;
+   *  qualquer pessoa lê um registro da conferência pública pelo código, sem poder listar os demais. */
   function regras(emails) {
     const lista = emails.map((e) => "'" + String(e).trim().toLowerCase().replace(/['"\\\s]/g, '') + "'").join(', ');
     return "rules_version = '2';\n" +
@@ -66,6 +71,10 @@
       '      allow read, write: if request.auth != null\n' +
       '        && request.auth.token.email_verified == true\n' +
       '        && request.auth.token.email.lower() in [' + lista + '];\n' +
+      '    }\n' +
+      '    // Conferência pública dos relatórios e das CIs pelo QR code: lê um registro pelo código, sem listar os demais.\n' +
+      '    match /pasep/{ente}/autenticidade/{codigo} {\n' +
+      "      allow get: if codigo.matches('^[0-9a-f]{64}$');\n" +
       '    }\n' +
       '  }\n' +
       '}\n';
@@ -229,6 +238,25 @@
     return fs.setDoc(refDoc(nome), { json: json || '', salvoEm: fs.serverTimestamp(), salvoPor: (usuario && usuario.email) || '' })
       .catch((e) => { throw erroDb(e); });
   }
+  /* Conferência pública: registro de cada emissão, pelo código de verificação (SHA-256 do conteúdo). */
+  const refAut = (h) => fb.m.fs.doc(fb.fs, 'pasep', ENTE, 'autenticidade', String(h));
+  /** Registra a emissão r = {h, tipo, titulo, ano, chave, conteudo, assinaturas}; a anterior do mesmo documento fica marcada como substituída. */
+  function registrarEmissao(r, anterior) {
+    const fs = fb.m.fs, b = fs.writeBatch(fb.fs), em = fs.serverTimestamp();
+    b.set(refAut(r.h), { v: 1, tipo: r.tipo, titulo: r.titulo, ano: Number(r.ano), chave: r.chave, conteudo: r.conteudo, assinaturas: r.assinaturas || [], emitidoEm: em, substituidoPor: '' });
+    b.set(fs.doc(fb.fs, 'pasep', ENTE, 'emissoes', String(r.h)), { tipo: r.tipo, titulo: r.titulo, ano: Number(r.ano), chave: r.chave, emitidoEm: em, emitidoPor: (usuario && usuario.email) || '' });
+    const p = b.commit();
+    if (anterior && anterior !== r.h) p.then(() => fs.updateDoc(refAut(anterior), { substituidoPor: r.h, substituidoEm: fs.serverTimestamp() })).catch(() => { /* a anterior pode não estar registrada */ });
+    return p.catch((e) => { throw erroDb(e); });
+  }
+  /** Lê o registro de uma emissão: {existe, titulo, emitidoEm, substituidoPor, substituidoEm}. */
+  async function lerAutenticidade(h) {
+    const dt = (x) => (x && typeof x.toDate === 'function' ? x.toDate() : null);
+    try {
+      const s = await fb.m.fs.getDoc(refAut(h)); if (!s.exists()) return { existe: false };
+      const d = s.data(); return { existe: true, titulo: d.titulo || '', emitidoEm: dt(d.emitidoEm), substituidoPor: d.substituidoPor || '', substituidoEm: dt(d.substituidoEm) };
+    } catch (e) { throw erroDb(e); }
+  }
   /** Exercícios já gravados na nuvem. */
   async function anos() {
     const fs = fb.m.fs;
@@ -280,7 +308,7 @@
 
   window.PasepNuvem = {
     iniciar: () => (promessa ||= preparar()),
-    ouvir, gravar, anos, lerDoc, gravarDoc, regras, lerConfig, sair,
+    ouvir, gravar, anos, lerDoc, gravarDoc, registrarEmissao, lerAutenticidade, regras, lerConfig, sair,
     mostrarRegras: () => { if (usuario) telaRegras(true); },
     trocarConfig: () => telaConfig(true),
     usarNuvem: () => { gravarLocal(CHAVE_MODO, null); location.reload(); },

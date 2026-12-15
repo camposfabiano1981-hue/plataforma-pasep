@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conferência de documento · Plataforma PASEP</title>
+<meta name="description" content="Conferência pública dos relatórios e das comunicações internas emitidos pela Plataforma PASEP, pelo código de verificação (SHA-256) impresso no QR code.">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#141311">
+<link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icones/icone-180.png">
+<style>
+@font-face{font-family:'Schibsted Grotesk';font-style:normal;font-weight:400;font-display:swap;src:url(vendor/schibsted-grotesk-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Schibsted Grotesk';font-style:normal;font-weight:700;font-display:swap;src:url(vendor/schibsted-grotesk-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'Schibsted Grotesk';font-style:normal;font-weight:800;font-display:swap;src:url(vendor/schibsted-grotesk-latin-800-normal.woff2) format('woff2')}
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#211e1b);--ink:light-dark(#141311,#eeeae4);--mute:light-dark(#5d5750,#a9a197);--line:light-dark(#d3cdc4,#3b3631);--brick:light-dark(#c8371e,#f0715a);--brick-bg:light-dark(#f9e4de,#3a211b);--ok:light-dark(#1d6b3a,#8fd6a6);--ok-bg:light-dark(#e3f0e5,#1b2c20);--warn-bg:light-dark(#fff4c8,#332d14);--warn-line:light-dark(#dcc670,#6b5c26);--focus:light-dark(#1f4fd6,#93b2ff)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Schibsted Grotesk',system-ui,sans-serif}
+.top{background:var(--ink);color:var(--bg);padding:14px max(4vw,16px)}
+.marca{max-width:900px;margin:0 auto;display:flex;gap:12px;align-items:center}.marca svg{width:40px;height:40px;flex:none}
+.marca b{display:block;font-size:18px;line-height:1.2}.marca span{font-size:14px;opacity:.75}
+main{max-width:900px;margin:0 auto;padding:clamp(18px,3vw,36px) max(4vw,16px) 40px;display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+main>*,.sheet{min-width:0}
+h1{font-size:clamp(26px,4vw,36px);line-height:1.1;margin:0;font-weight:800;letter-spacing:-.01em}
+h2{font-size:19px;margin:0 0 10px}
+p{margin:0}
+.nota{font-size:14px;color:var(--mute);max-width:75ch}
+.sheet{background:var(--panel);border-radius:8px;padding:clamp(16px,2.6vw,26px);box-shadow:0 1px 0 var(--line)}
+form{display:grid;gap:8px}
+label{font-size:14px;color:var(--mute)}
+.linha{display:flex;gap:10px;flex-wrap:wrap}
+input{flex:1 1 300px;min-height:46px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);padding:8px 10px;font:15px ui-monospace,Menlo,Consolas,monospace}
+button{min-height:46px;padding:0 20px;border-radius:6px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);font:inherit;font-weight:700;cursor:pointer}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.selo{border-radius:8px;padding:16px 18px;border-left:6px solid;display:grid;gap:4px}
+.selo b{font-size:20px;line-height:1.25}
+.selo.ok{background:var(--ok-bg);border-color:var(--ok)}.selo.ok b{color:var(--ok)}
+.selo.aviso{background:var(--warn-bg);border-color:var(--warn-line)}
+.selo.erro{background:var(--brick-bg);border-color:var(--brick)}.selo.erro b{color:var(--brick)}
+.selo a{color:inherit;font-weight:700}
+dl{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:6px 18px}
+dt{color:var(--mute);font-size:14px;padding-top:2px}dd{margin:0;font-weight:700}
+@media (max-width:560px){dl{grid-template-columns:1fr;gap:0}dd{margin-bottom:8px}}
+.ass{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.ass li{border-top:1px solid var(--line);padding-top:10px}
+.ass code{display:block;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;color:var(--mute)}
+.conf{font-size:14px;font-weight:700}.conf.ok{color:var(--ok)}.conf.no{color:var(--brick)}
+.doc{background:#fff;color:#111;border-radius:6px;padding:clamp(14px,3vw,30px);font:13.5px/1.45 Arial,Helvetica,sans-serif;color-scheme:light;overflow-x:auto}
+.doc .rh b{display:block;font-size:15px}.doc .rh span{color:#555;font-size:12.5px}
+.doc .rh{border-bottom:2px solid #111;padding-bottom:6px;margin-bottom:12px}
+.doc h3{font-size:16px;margin:0 0 4px}.doc h4{font-size:13.5px;margin:16px 0 4px;border-bottom:1px solid #111;padding-bottom:2px}
+.doc .rs{color:#444;margin:0 0 6px;font-size:12.5px}
+.doc table{border-collapse:collapse;width:100%;font-size:12px;margin:4px 0}
+.doc th{text-align:left;background:#ececec;border-bottom:1.5px solid #888;padding:4px 6px;white-space:nowrap}
+.doc td{border-bottom:1px solid #ddd;padding:3px 6px;vertical-align:top}
+.doc .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.doc tr.k-bh td{background:#f4f4f4;font-weight:700}.doc tr.k-st td,.doc tr.k-tot td{font-weight:700}.doc tr.k-hot td{font-weight:700;color:#b02a14}
+.doc .ci p{margin:0 0 10px}.doc .ci .par{text-align:justify;text-indent:3em}.doc .ci .dir{text-align:right}
+.cod code{font:13px ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+footer{max-width:900px;margin:0 auto;padding:0 max(4vw,16px) 36px;font-size:13px;color:var(--mute)}
+footer a{color:inherit}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header class="top"><div class="marca"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#141311"/><path d="M12 50.5h40" stroke="#e7e4df" stroke-opacity=".4" stroke-width="1.5"/><rect x="14" y="34" width="9" height="16" fill="#a39b92"/><rect x="14" y="27" width="9" height="7" fill="#e2553b"/><rect x="27.5" y="28" width="9" height="22" fill="#a39b92"/><rect x="27.5" y="19" width="9" height="9" fill="#e2553b"/><rect x="41" y="22" width="9" height="28" fill="#a39b92"/><rect x="41" y="11" width="9" height="11" fill="#e2553b"/></svg><div><b>Plataforma PASEP</b><span>Conferência de documento</span></div></div></header>
+<main>
+  <h1>Conferir relatório ou comunicação interna</h1>
+  <section class="sheet">
+    <form id="f">
+      <label for="cod">Código de verificação (SHA-256)</label>
+      <div class="linha"><input id="cod" name="cod" autocomplete="off" spellcheck="false" inputmode="text" placeholder="Digite os 64 caracteres impressos ao lado do QR code"><button type="submit">Conferir</button></div>
+      <p class="nota">Aponte a câmera do celular para o QR code do relatório ou da CI; a conferência abre sozinha. Também dá para digitar o código impresso ao lado do QR code (64 caracteres, com ou sem espaços).</p>
+    </form>
+  </section>
+  <section id="res" aria-live="polite"></section>
+</main>
+<footer><p>A conferência compara o código com o registro que a Plataforma PASEP gravou ao emitir o documento: qualquer alteração de valor no papel ou no arquivo leva a outro código. A assinatura por hash garante a integridade do documento; não é assinatura com certificado ICP-Brasil.</p></footer>
+<script src="js/nuvem-config.js"></script>
+<script src="js/verificar.js"></script>
+</body>
+</html>

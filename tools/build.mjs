@@ -20,7 +20,7 @@ html = html.replace(/url\(vendor\/(schibsted-grotesk-latin-\d+-normal\.woff2)\)/
 if (nFontes !== 4) throw new Error('esperava 4 fontes, achou ' + nFontes);
 
 // bibliotecas embutidas em base64, carregadas só quando usadas
-const libs = ['pdf.min.js', 'pdf.worker.min.js', 'exceljs.min.js', 'jspdf.umd.min.js', 'jspdf.plugin.autotable.min.js', 'pdf-lib.min.js'];
+const libs = ['pdf.min.js', 'pdf.worker.min.js', 'exceljs.min.js', 'jspdf.umd.min.js', 'jspdf.plugin.autotable.min.js', 'pdf-lib.min.js', 'qrcode.min.js', 'jsQR.min.js'];
 const blocos = libs.map(f => `<script type="application/octet-stream" id="lib:${f}">${ler('vendor', f).toString('base64')}</script>`).join('\n');
 if (html.split('<!--@VENDOR@-->').length !== 2) throw new Error('marca ausente: <!--@VENDOR@-->');
 html = html.replace('<!--@VENDOR@-->', () => blocos);

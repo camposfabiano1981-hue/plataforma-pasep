@@ -14,6 +14,8 @@
  *   },
  *
  * ente: nome do ente no Firestore (pasep/{ente}/exercicios/{ano}). Mantenha o mesmo em todos os computadores.
+ *
+ * conferencia: endereço público da página de conferência (verificar.html), que vai no QR code dos relatórios e das CIs.
  */
 window.PASEP_NUVEM = {
   firebaseConfig: {
@@ -24,5 +26,6 @@ window.PASEP_NUVEM = {
     messagingSenderId: '254456805664',
     appId: '1:254456805664:web:8e5aea42bf922b1234bf45'
   },
-  ente: 'corumba'
+  ente: 'corumba',
+  conferencia: 'https://camposfabiano1981-hue.github.io/plataforma-pasep/verificar.html'
 };

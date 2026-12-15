@@ -41,8 +41,15 @@ timbrado.
    - Saem com nome, CRC e função do responsável pela apuração e do contador responsável
      (**Parâmetros › Assinaturas dos relatórios**). Cada assinatura traz um hash SHA-256, e o
      relatório traz o código de verificação do documento (o início dele vai no rodapé de cada página).
-   - **Conferir código**, na mesma aba, diz se um código impresso bate com os dados atuais. Se
-     um valor mudar depois da impressão, o código deixa de conferir.
+   - Ao lado do código de verificação vai um **QR code**. No site com a nuvem, o QR code abre a
+     página pública de conferência (`verificar.html`), sem login: veja **Conferência pública
+     por QR code**, abaixo. Sem a nuvem, o QR code traz só o código.
+   - **Conferir código**, na mesma aba, diz se um código bate com os dados atuais. O código pode
+     ser digitado ou lido do QR code: pela câmera (**Ler QR code com a câmera**) ou de um PDF ou
+     foto (**Ler QR code de arquivo**; num processo, lê todos os documentos com código). Se um valor
+     mudar depois da emissão, o código deixa de conferir com os dados atuais. Na nuvem, a
+     plataforma também consulta o registro da emissão: o documento antigo confere com o registro,
+     com o aviso de que há emissão posterior.
    - O hash comprova a integridade do conteúdo, mas não é assinatura com certificado digital:
      para isso, assine o PDF no assinador gov.br ou com certificado ICP-Brasil.
 4. **Processo**: monta num único PDF o processo de arquivamento de uma competência, com as
@@ -96,17 +103,33 @@ Em **Settings › Pages** do repositório:
 Para incluir ou tirar alguém depois: **Parâmetros › Nuvem › Regras de acesso**. O arquivo
 `firestore.rules` é só um modelo, com um e-mail fictício.
 
-### 4. Dados
+### 4. Conferência pública por QR code
+A página `verificar.html` confere, sem login, os relatórios e as CIs emitidos pelo site com a
+nuvem. Para ela funcionar:
+1. Em `js/nuvem-config.js`, `conferencia` traz o endereço público da página (já preenchido).
+2. Publique as regras de acesso de novo (**Parâmetros › Nuvem › Regras de acesso › Copiar
+   regras** e, no console, **Publicar**). As regras atuais trazem um bloco que deixa qualquer
+   pessoa ler um registro pelo código exato, sem poder listar os demais. Enquanto esse bloco não
+   for publicado, a página mostra "Conferência pública ainda não liberada".
+
+Cada emissão (PDF, impressão, HTML, processo e CI) grava o registro com o conteúdo exato do
+documento e as assinaturas. A página refaz o SHA-256 do conteúdo e de cada assinatura e mostra o
+documento para comparar com o papel. Quando o mesmo documento é emitido de novo com outro
+conteúdo, o registro anterior fica marcado como substituído, com o link para o novo. A prévia da
+CI (**Parâmetros › Baixar CI para conferir**) não é registrada.
+
+### 5. Dados
 **Importar PDF** › solte a planilha `PASEP_PMC_v3.xlsx` ou restaure um backup (.json) em
 **Parâmetros › Dados**.
 
-### 5. Assinaturas e CI
+### 6. Assinaturas e CI
 Em **Parâmetros**:
 - **Assinaturas dos relatórios**: nome e CRC do responsável pela apuração e do contador
   responsável.
 - **Comunicação interna (CI)**: quem assina, cargo e ato de designação (padrão: Gerente de
   Contabilidade); De, Para e vocativo são opcionais. A CI sai com a assinatura eletrônica de quem
-  assina (hash SHA-256) e o código de verificação da CI, que o **Conferir código** reconhece.
+  assina (hash SHA-256), o código de verificação da CI e o QR code, que o **Conferir código** e a
+  página pública reconhecem.
 - **Timbrado**: a CI já sai no timbrado padrão (cabeçalho e rodapé do `Timbrado.docx` da
   SEPLAN · Superintendência de Finanças · Setor de Contabilidade, embutidos no `index.html`).
   Para usar outro, carregue o `.docx`: a plataforma usa o cabeçalho e o rodapé dele (imagens,
@@ -126,6 +149,11 @@ Em **Parâmetros**:
   só no navegador, apenas no navegador.
 - **CI emitida.** O mês guarda a data e os anexos citados na última CI emitida, para o
   **Conferir código** refazer o hash.
+- **Conferência pública.** Cada documento emitido fica em `pasep/{ente}/autenticidade/{código}`:
+  o conteúdo exato, as assinaturas, a data da emissão e, se for o caso, a emissão que o substituiu.
+  Qualquer pessoa com o código lê esse registro. O e-mail de quem emitiu fica à parte, em
+  `pasep/{ente}/emissoes/{código}`, visível só para a equipe. O exercício guarda o código da
+  última emissão de cada documento.
 - **Backup.** Baixe o backup (.json) ao fechar cada mês: é a cópia do exercício fora da nuvem.
 
 ## Versão em arquivo único (sem internet e sem Firebase)
@@ -134,9 +162,9 @@ Em **Parâmetros**:
 node tools/build.mjs
 ```
 
-O comando gera `dist/Plataforma_PASEP.html` (cerca de 4,5 MB). Esse arquivo traz as
+O comando gera `dist/Plataforma_PASEP.html` (cerca de 4,8 MB). Esse arquivo traz as
 bibliotecas e a fonte embutidas e abre com duplo clique. Ele guarda os dados só no
-navegador e não usa a nuvem.
+navegador e não usa a nuvem; o QR code dos documentos traz só o código.
 
 ## Estrutura
 
@@ -144,9 +172,10 @@ navegador e não usa a nuvem.
 |---|---|
 | `index.html` | a plataforma (HTML, CSS e JavaScript) |
 | `js/nuvem.js` | login Google, regras e banco Firestore |
-| `js/nuvem-config.js` | `firebaseConfig` do projeto e nome do ente |
+| `js/nuvem-config.js` | `firebaseConfig` do projeto, nome do ente e endereço da página de conferência |
+| `verificar.html`, `js/verificar.js` | página pública de conferência pelo QR code |
 | `sw.js`, `manifest.webmanifest`, `icones/` | aplicativo instalável e uso sem internet |
-| `vendor/` | pdf.js 3.11.174, ExcelJS 4.4.0, jsPDF 2.5.1 + AutoTable 3.8.2, pdf-lib 1.17.1 (monta o processo) e a fonte Schibsted Grotesk |
+| `vendor/` | pdf.js 3.11.174, ExcelJS 4.4.0, jsPDF 2.5.1 + AutoTable 3.8.2, pdf-lib 1.17.1 (monta o processo), qrcode-generator 1.4.4 (MIT, gera o QR code), jsQR 1.4.0 (Apache-2.0, lê o QR code) e a fonte Schibsted Grotesk |
 | `firestore.rules` | modelo das regras de acesso |
 | `tools/build.mjs` | monta a versão em arquivo único |
 
