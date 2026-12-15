@@ -9,5 +9,9 @@ service cloud.firestore {
         && request.auth.token.email_verified == true
         && request.auth.token.email.lower() in ['seu-email@gmail.com'];
     }
+    // Conferência pública dos relatórios e das CIs pelo QR code: lê um registro pelo código, sem listar os demais.
+    match /pasep/{ente}/autenticidade/{codigo} {
+      allow get: if codigo.matches('^[0-9a-f]{64}$');
+    }
   }
 }
